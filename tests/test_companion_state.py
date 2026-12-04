@@ -10,9 +10,11 @@ def test_recording_clock_does_not_restart_on_repeated_status_and_handles_wrap(tm
     source = tmp_path / 'clock.cc'
     source.write_text(r'''
 #include "companion_state.h"
+#include "companion_layout.h"
 #include "voices.h"
 #include <cassert>
 int main() {
+    assert(CompanionLayout::kSceneY+CompanionLayout::kSceneHeight<=CompanionLayout::kDialogY);
     CompanionState s;
     s.Set(CompanionPhase::Listening, 1000);
     s.Set(CompanionPhase::Listening, 4000);

@@ -39,7 +39,7 @@ def main():
     asset_file = output / "build/generated_assets.bin"
     base = asset_file.read_bytes()
     pack = a.companion_pack.read_bytes()
-    if pack[:8] != b"WHALE01\0":
+    if pack[:8] != b"WHALE02\0":
         raise ValueError("Invalid companion frame pack")
     asset_file.with_name("generated_assets-base.bin").write_bytes(base)
     asset_file.write_bytes(combine_assets(base, pack))

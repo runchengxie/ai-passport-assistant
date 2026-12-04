@@ -25,6 +25,7 @@ enum class LocalKey {
     HintReply,
     MenuHint,
     AssetMissing,
+    ThinkingShort,
     Count
 };
 inline const char* LocalText(LocalKey key, bool zh) {
@@ -51,7 +52,8 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "OK cancel",
                                          "OK stop / UP-DOWN volume",
                                          "UP-DOWN select / OK change",
-                                         "Character unavailable"};
+                                         "Character unavailable",
+                                         "Thinking..."};
     static constexpr const char* cn[] = {"就绪",
                                          "连接中",
                                          "聆听中",
@@ -75,7 +77,8 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "OK 取消",
                                          "OK 停止 / 上下调音量",
                                          "上下选择 / OK 切换",
-                                         "角色资源未加载"};
+                                         "角色资源未加载",
+                                         "思考中"};
     auto i = static_cast<size_t>(key);
     if (i >= static_cast<size_t>(LocalKey::Count))
         return "";

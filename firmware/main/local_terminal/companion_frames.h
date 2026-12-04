@@ -51,7 +51,7 @@ public:
         std::array<uint8_t, 32> header{};
         if (!partition_ || partition_->size < kOffset + header.size() ||
             esp_partition_read(partition_, kOffset, header.data(), header.size()) != ESP_OK ||
-            std::memcmp(header.data(), "WHALE01\0", 8) || U16(header.data() + 8) != kWidth ||
+            std::memcmp(header.data(), "WHALE02\0", 8) || U16(header.data() + 8) != kWidth ||
             U16(header.data() + 10) != kHeight || header[12] != 5 || header[13] != 4)
             return false;
         frames_ = U16(header.data() + 14);
@@ -60,7 +60,7 @@ public:
         return frames_ > 0 && frames_ <= 100 && table_size == uint32_t(frames_) * 4 * 8 &&
                size_ >= 32 + table_size && size_ <= partition_->size - kOffset;
     }
-    bool Load(unsigned mode, unsigned frame, uint16_t* pixels) {
+    bool Load(unsigned mode, unsigned frame, uint16_t* pixels, uint8_t* alpha) {
         if (!partition_ || !frames_ || mode >= 4)
             return false;
         uint8_t entry[8]{};
@@ -70,9 +70,9 @@ public:
             return false;
         const auto offset = U32(entry), bytes = U32(entry + 4);
         if (offset < 32 + uint32_t(frames_) * 4 * 8 || offset > size_ || bytes == 0 ||
-            bytes > kWidth * kHeight * 3 || bytes > size_ - offset)
+            bytes > kWidth * kHeight * 4 || bytes > size_ - offset)
             return false;
         Reader reader(partition_, kOffset + offset, bytes);
-        return DecodeFrameRle(reader, pixels, kWidth * kHeight) && !reader.failed;
+        return DecodeAlphaFrame(reader, pixels, alpha, kWidth * kHeight) && !reader.failed;
     }
 };

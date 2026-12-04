@@ -284,6 +284,13 @@ public:
         InitializeSpi();
         InitializeDisplay();
         InitializeButtons();
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        {
+            Settings settings("display", true);
+            if (settings.GetInt("brightness", 75) > 65)
+                settings.SetInt("brightness", 65);
+        }
+#endif
         GetBacklight()->RestoreBrightness();
     }
 

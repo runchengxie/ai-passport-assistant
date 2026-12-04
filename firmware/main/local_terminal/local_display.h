@@ -2,6 +2,7 @@
 #include <cstring>
 #include "assets/lang_config.h"
 #include "catalog.h"
+#include "companion_layout.h"
 #include "companion_scene.h"
 #include "display/lcd_display.h"
 #include "settings.h"
@@ -13,30 +14,31 @@ class LocalDisplay : public SpiLcdDisplay {
     std::string last_status_;
     CompanionPhase phase_ = CompanionPhase::Idle;
     std::unique_ptr<CompanionScene> scene_;
-    lv_obj_t* hint_ = nullptr;
 
     void PlaceSubtitle() {
         if (!bottom_bar_ || !chat_message_label_)
             return;
-        lv_obj_set_size(bottom_bar_, 224, menu_ ? 148 : 58);
-        lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0, menu_ ? -40 : -24);
+        lv_obj_set_size(bottom_bar_, 224,
+                        menu_ ? CompanionLayout::kMenuHeight : CompanionLayout::kDialogHeight);
+        lv_obj_align(bottom_bar_, LV_ALIGN_BOTTOM_MID, 0,
+                     menu_ ? -CompanionLayout::kMenuBottom : -CompanionLayout::kDialogBottom);
         lv_obj_set_style_pad_all(bottom_bar_, 8, 0);
         lv_obj_set_style_radius(bottom_bar_, 9, 0);
         lv_obj_set_style_bg_color(bottom_bar_, lv_color_hex(0xffffff), 0);
         lv_obj_set_style_border_width(bottom_bar_, 1, 0);
         lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(0xcfdfed), 0);
-        lv_obj_set_size(chat_message_label_, 206, menu_ ? 128 : 40);
+        lv_obj_set_size(chat_message_label_, 206, menu_ ? 148 : 54);
         lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_align(chat_message_label_, LV_ALIGN_TOP_LEFT, 0, 0);
         lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_style_text_color(chat_message_label_, lv_color_hex(0x294461), 0);
     }
     void ApplyLayout() {
-        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0xedf8ff), 0);
+        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(0xf3f6f8), 0);
         if (container_)
-            lv_obj_set_style_bg_color(container_, lv_color_hex(0xedf8ff), 0);
+            lv_obj_set_style_bg_color(container_, lv_color_hex(0xf3f6f8), 0);
         if (top_bar_)
-            lv_obj_set_style_bg_color(top_bar_, lv_color_hex(0xedf8ff), 0);
+            lv_obj_set_style_bg_color(top_bar_, lv_color_hex(0xf3f6f8), 0);
         for (auto* label :
              {network_label_, battery_label_, mute_label_, status_label_, notification_label_})
             if (label)
@@ -44,20 +46,10 @@ class LocalDisplay : public SpiLcdDisplay {
         if (status_bar_)
             lv_obj_align(status_bar_, LV_ALIGN_TOP_MID, 0, 24);
         if (emoji_box_) {
-            lv_obj_set_size(emoji_box_, 240, 196);
-            lv_obj_align(emoji_box_, LV_ALIGN_TOP_MID, 0, 40);
+            lv_obj_set_size(emoji_box_, 240, CompanionLayout::kSceneHeight);
+            lv_obj_align(emoji_box_, LV_ALIGN_TOP_MID, 0, CompanionLayout::kSceneY);
         }
         PlaceSubtitle();
-    }
-    void UpdateHint() {
-        if (!hint_)
-            return;
-        auto key = menu_                                 ? LocalKey::MenuHint
-                   : phase_ == CompanionPhase::Listening ? LocalKey::HintRecord
-                   : phase_ == CompanionPhase::Thinking  ? LocalKey::HintCancel
-                   : phase_ == CompanionPhase::Speaking  ? LocalKey::HintReply
-                                                         : LocalKey::HintIdle;
-        lv_label_set_text(hint_, LocalText(key, zh_));
     }
 
 public:
@@ -65,8 +57,6 @@ public:
     ~LocalDisplay() {
         DisplayLockGuard lock(this);
         scene_.reset();
-        if (hint_)
-            lv_obj_delete(hint_);
     }
     void InitializeCompanion() {
         DisplayLockGuard lock(this);
@@ -78,15 +68,9 @@ public:
             lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
         if (emoji_image_)
             lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
-        scene_ = std::make_unique<CompanionScene>(emoji_box_);
-        hint_ = lv_label_create(lv_screen_active());
-        lv_obj_set_width(hint_, 236);
-        lv_obj_align(hint_, LV_ALIGN_BOTTOM_MID, 0, -3);
-        lv_obj_set_style_text_align(hint_, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_text_color(hint_, lv_color_hex(0x52778f), 0);
+        scene_ = std::make_unique<CompanionScene>(emoji_box_, status_label_);
         ApplyLayout();
         scene_->Set(phase_, zh_);
-        UpdateHint();
         ESP_LOGI("Companion", "Attached to initialized main display");
     }
     void SetupUI() override {
@@ -121,13 +105,14 @@ public:
             text = LocalText(LocalKey::Speaking, zh_);
             phase_ = CompanionPhase::Speaking;
         } else if (std::strcmp(status, LocalText(LocalKey::Thinking, false)) == 0 ||
-                   std::strcmp(status, LocalText(LocalKey::Thinking, true)) == 0)
+                   std::strcmp(status, LocalText(LocalKey::Thinking, true)) == 0) {
             phase_ = CompanionPhase::Thinking;
+            text = LocalText(LocalKey::ThinkingShort, zh_);
+        }
         SpiLcdDisplay::SetStatus(text);
         if (scene_) {
             DisplayLockGuard lock(this);
             scene_->Set(phase_, zh_);
-            UpdateHint();
         }
     }
     void SetEmotion(const char* emotion) override {
@@ -139,7 +124,6 @@ public:
             phase_ = CompanionPhase::Error;
         DisplayLockGuard lock(this);
         scene_->Set(phase_, zh_);
-        UpdateHint();
     }
     void SetChatMessage(const char* role, const char* content) override {
         if (menu_)
@@ -229,7 +213,6 @@ public:
         if (scene_) {
             DisplayLockGuard lock(this);
             PlaceSubtitle();
-            UpdateHint();
         }
     }
 };
