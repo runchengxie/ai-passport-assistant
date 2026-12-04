@@ -130,3 +130,30 @@ async def test_stalled_microphone_expires_without_another_audio_packet():
             await ws.send('{"type":"listen","state":"start"}')
             await ws.send('{"type":"abort"}')
             assert json.loads(await ws.recv())["state"] == "stop"
+
+
+async def test_recording_error_is_specific_and_next_turn_recovers():
+    from passport_assistant.realtime import RealtimeFailure
+    class RejectFirst:
+        calls = 0
+        async def respond(self, session):
+            self.calls += 1
+            if self.calls == 1:
+                raise RealtimeFailure('recording_too_short')
+            yield {'type': 'tts', 'state': 'stop'}
+    pipeline = RejectFirst()
+    async with serve(Config('127.0.0.1', 0, TOKEN), pipeline) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(f'ws://127.0.0.1:{port}/xiaozhi/v1/',
+                           additional_headers={'Authorization': f'Bearer {TOKEN}'}) as ws:
+            await ws.send(json.dumps(HELLO))
+            await ws.recv()
+            for turn in range(2):
+                await ws.send('{"type":"listen","state":"start"}')
+                await ws.send('{"type":"listen","state":"stop"}')
+                event = json.loads(await ws.recv())
+                if turn == 0:
+                    assert 'No recording received' in event['message']
+                    event = json.loads(await ws.recv())
+                assert event['state'] == 'stop'
+    assert pipeline.calls == 2

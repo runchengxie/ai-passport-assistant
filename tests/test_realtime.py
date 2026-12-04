@@ -334,3 +334,38 @@ async def test_recording_limit_has_specific_safe_category():
     with pytest.raises(RealtimeFailure) as error:
         await decode_recording(recording(84))
     assert error.value.code == 'recording_too_long'
+
+
+async def test_live_mode_accepts_nine_second_question():
+    from passport_assistant.realtime import LivePipeline
+    class Client:
+        seen = 0
+        async def run(self, pcm):
+            self.seen = len(pcm)
+            return bytes(5760), 'hello', {}
+    client = Client()
+    reply = [e async for e in LivePipeline(client).respond(recording(150))]
+    assert client.seen == 9 * 24000 * 2
+    assert reply[-1]['state'] == 'stop'
+
+
+async def test_live_mode_rejects_sixty_second_overflow_before_network():
+    from passport_assistant.realtime import LivePipeline
+    class Never:
+        async def run(self, pcm):
+            pytest.fail('oversize input reached network')
+    with pytest.raises(ValueError):
+        [e async for e in LivePipeline(Never()).respond(recording(1001))]
+
+
+async def test_live_mode_accepts_nearly_sixty_second_question():
+    from passport_assistant.realtime import LivePipeline
+    class Client:
+        seen = 0
+        async def run(self, pcm):
+            self.seen = len(pcm)
+            return bytes(5760), 'hello', {}
+    client = Client()
+    reply = [e async for e in LivePipeline(client).respond(recording(999))]
+    assert client.seen == 999 * 960 * 3
+    assert reply[-1]['state'] == 'stop'

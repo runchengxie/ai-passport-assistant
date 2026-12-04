@@ -7,6 +7,7 @@ from http import HTTPStatus
 from websockets.asyncio.server import serve as websocket_serve
 from websockets.exceptions import ConnectionClosed
 from .session import Session, ProtocolError
+from .error_catalog import request_message
 
 
 def serve(config, provider):
@@ -28,13 +29,13 @@ def serve(config, provider):
         session = Session(config.recording_timeout)
         pending = None
 
-        async def failure():
+        async def failure(code=None):
             await ws.send(
                 json.dumps(
                     {
                         "type": "alert",
                         "status": "Audio error",
-                        "message": "The audio request ended. Press OK to try again.",
+                        "message": request_message(code),
                         "emotion": "sad",
                         "session_id": session.id,
                     }
@@ -58,9 +59,9 @@ def serve(config, provider):
                 raise
             except ConnectionClosed:
                 pass
-            except Exception:
+            except Exception as error:
                 try:
-                    await failure()
+                    await failure(getattr(error, "code", None))
                 except ConnectionClosed:
                     pass
             finally:
@@ -87,7 +88,7 @@ def serve(config, provider):
                         raw = await ws.recv()
                 except TimeoutError:
                     session.abort()
-                    await failure()
+                    await failure("recording_timeout")
                     continue
                 # Cancel before session state is mutated by a new request.
                 try:

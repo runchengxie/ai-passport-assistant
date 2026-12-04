@@ -33,3 +33,9 @@ Backend code `586d5cc` passes 54 tests, including injected GA Realtime transport
 The user subsequently authorized repeated paid button-triggered Q&A. The explicit `--openai-live` mode keeps the same per-turn limits, with no background calls or automatic retry and no retained conversation context. Independent review of this new scope extension found no material issues.
 
 A real `gpt-realtime-2.1-mini` roundtrip through the corrected proxy succeeded using up to three seconds of the existing prerecorded fixture. Generated audio and an output transcript were received but not retained. The service usage receipt reported 74 input tokens and 104 output tokens. This verifies the external audio protocol and model access, not physical playback of the model response. Actual AI playback on the badge remains pending user confirmation. No firmware change was required.
+
+## Repeated-turn observation and longer recordings
+
+User confirmed that two short consecutive questions succeeded after diagnostic logging was added. Backend observations: 29 frames (1.74 seconds), then 48 frames (2.88 seconds), each followed by a real model response. The earlier two failed requests lacked sufficient metadata to establish their exact cause. Do not claim that every earlier error was caused by the old 4.98-second cap.
+
+The user requested half-minute/minute questions. Live mode now accepts up to 1,000 frames/60 seconds; one-shot mode stays at 83 frames. Directional PCM resampling bounds were raised for input only, with unchanged output limits. Tests cover a 9-second input, 999 frames, refusal at 1,001 frames, and recovery after a specific recording error on the same WebSocket. Human-readable messages come from locale catalogs; protocol errors still default to English because firmware locale negotiation is not implemented. Full-minute physical acceptance remains pending.

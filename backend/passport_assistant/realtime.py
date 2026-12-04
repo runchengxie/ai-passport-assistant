@@ -14,7 +14,7 @@ from websockets.exceptions import InvalidStatus
 from .audio import OpusCodec
 
 MODEL = 'gpt-realtime-2.1-mini'
-MAX_INPUT_BYTES = 5 * 16000 * 2
+MAX_INPUT_BYTES = 60 * 16000 * 2
 MAX_OUTPUT_BYTES = 12 * 24000 * 2
 SAFE_SERVICE_CODES = frozenset({
     'invalid_api_key', 'model_not_found', 'insufficient_quota',
@@ -56,11 +56,12 @@ class RealtimeConfig:
 async def resample(pcm, source, target):
     if (source, target) not in ((16000, 24000), (24000, 16000)):
         raise ValueError('Unsupported resampling rate')
-    if not pcm or len(pcm) % 2 or len(pcm) > MAX_OUTPUT_BYTES:
+    duration = 60 if source == 16000 else 12
+    if not pcm or len(pcm) % 2 or len(pcm) > duration * source * 2:
         raise ValueError('Invalid PCM size')
     process = await asyncio.create_subprocess_exec(
         'ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 's16le',
-        '-ar', str(source), '-ac', '1', '-i', 'pipe:0', '-t', '12',
+        '-ar', str(source), '-ac', '1', '-i', 'pipe:0', '-t', str(duration),
         '-f', 's16le', '-ar', str(target), '-ac', '1', 'pipe:1',
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
@@ -68,7 +69,7 @@ async def resample(pcm, source, target):
     try:
         async with asyncio.timeout(5):
             output, _ = await process.communicate(pcm)
-        if process.returncode or not output or len(output) % 2 or len(output) > MAX_OUTPUT_BYTES:
+        if process.returncode or not output or len(output) % 2 or len(output) > duration * target * 2:
             raise ValueError('Audio conversion failed')
         return output
     finally:
@@ -97,10 +98,10 @@ class RealtimeClient:
             raise RealtimeFailure('protocol_error') from None
 
     async def _run(self, pcm):
-        if not 4800 <= len(pcm) <= 5 * 24000 * 2 or len(pcm) % 2:
-            raise ValueError('Realtime recording must be 0.1 to 5 seconds')
+        if not 4800 <= len(pcm) <= 60 * 24000 * 2 or len(pcm) % 2:
+            raise ValueError('Realtime recording must be 0.1 to 60 seconds')
         # A context manager, deliberately not the reconnecting async iterator.
-        async with asyncio.timeout(35):
+        async with asyncio.timeout(60):
             async with self.connect(
                 f'wss://api.openai.com/v1/realtime?model={MODEL}',
                 additional_headers={'Authorization': f'Bearer {self.config.api_key}'},
@@ -194,10 +195,10 @@ class RealtimeClient:
                 raise ValueError('Realtime event limit reached')
 
 
-async def decode_recording(session):
+async def decode_recording(session, max_frames=83):
     if len(session.audio) < 2:
         raise RealtimeFailure('recording_too_short')
-    if len(session.audio) > 83:
+    if len(session.audio) > max_frames:
         raise RealtimeFailure('recording_too_long')
     try:
         with OpusCodec() as codec:
@@ -285,7 +286,7 @@ class LivePipeline:
         async with self.lock:
             try:
                 print('Live voice recording submitted. Frames: ' + str(len(session.audio)), flush=True)
-                pcm = await decode_recording(session)
+                pcm = await decode_recording(session, max_frames=1000)
                 audio, text, usage = await self.client.run(pcm)
                 del pcm
                 audio = await resample(audio, 24000, 16000)
@@ -297,4 +298,4 @@ class LivePipeline:
             except Exception as error:
                 code = error.code if isinstance(error, RealtimeFailure) else 'request_failed'
                 print('Live voice turn failed. Category: ' + code, flush=True)
-                raise ValueError('Voice turn ended; press OK for a new question') from None
+                raise RealtimeFailure(code) from None
