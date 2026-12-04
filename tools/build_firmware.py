@@ -1,0 +1,40 @@
+"""Build a disposable source snapshot under DATA_ROOT; source checkout stays clean."""
+
+import argparse, shutil, subprocess, sys
+from pathlib import Path
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--output", type=Path, required=True)
+    a = p.parse_args()
+    source = Path(__file__).resolve().parents[1] / "firmware"
+    output = a.output.resolve()
+    if output == source or source in output.parents:
+        raise SystemExit("Build output must be outside firmware source")
+    if output.exists():
+        raise SystemExit("Use a new output directory; existing builds are preserved")
+    shutil.copytree(
+        source,
+        output,
+        ignore=shutil.ignore_patterns(
+            "build", "managed_components", "sdkconfig", "sdkconfig.old", "__pycache__"
+        ),
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            str(output / "scripts/build.py"),
+            "folotoy/ai-passport",
+            "--name",
+            "ai-passport-local",
+            "--language",
+            "en-US",
+        ],
+        cwd=output,
+        check=True,
+    )
+
+
+if __name__ == "__main__":
+    main()
