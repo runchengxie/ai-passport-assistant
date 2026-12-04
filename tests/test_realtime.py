@@ -293,3 +293,37 @@ async def test_service_error_receipt_preserves_only_allowlisted_code(tmp_path):
     result = marker.read_text()
     assert json.loads(result)['error_code'] == 'insufficient_quota'
     assert 'secret' not in result and ws.closed
+
+
+async def test_live_mode_handles_repeated_button_turns_without_offline_fallback():
+    from passport_assistant.realtime import LivePipeline
+    ws, calls, connect = transport(events())
+    # Each turn has its own bounded connection and response.
+    @asynccontextmanager
+    async def fresh(*args, **kwargs):
+        async with connect(*args, **kwargs):
+            yield FakeSocket(events())
+    p = LivePipeline(RealtimeClient(RealtimeConfig('secret'), connect=fresh))
+    for _ in range(2):
+        result = [e async for e in p.respond(recording())]
+        assert result[0]['text'] == '[AI-generated voice]'
+        assert result[-1]['state'] == 'stop'
+    assert len(calls) == 2
+
+
+async def test_live_mode_failure_does_not_retry_and_next_button_can_recover():
+    from passport_assistant.realtime import LivePipeline
+    class Client:
+        calls = 0
+        async def run(self, pcm):
+            self.calls += 1
+            if self.calls == 1:
+                raise OSError('secret')
+            return bytes(5760), 'hello', {}
+    client = Client()
+    p = LivePipeline(client)
+    with pytest.raises(ValueError):
+        [e async for e in p.respond(recording())]
+    assert client.calls == 1
+    assert any(isinstance(e, bytes) for e in [e async for e in p.respond(recording())])
+    assert client.calls == 2

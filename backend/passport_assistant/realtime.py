@@ -1,4 +1,4 @@
-"""Explicit single-use Realtime smoke test; every later turn stays offline."""
+"""Explicit opt-in Realtime modes with bounded button-triggered turns."""
 
 import asyncio
 import base64
@@ -123,7 +123,7 @@ class RealtimeClient:
                 await send({'type': 'session.update', 'session': {
                     'type': 'realtime', 'model': MODEL,
                     'output_modalities': ['audio'], 'max_output_tokens': 512,
-                    'instructions': '你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多40个汉字。声音由AI生成。这是一次短测试，不执行任何外部操作。',
+                    'instructions': '你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多40个汉字。声音由AI生成。不执行任何外部操作。',
                     'tools': [],
                     'audio': {
                         'input': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'turn_detection': None},
@@ -193,6 +193,31 @@ class RealtimeClient:
                 raise ValueError('Realtime event limit reached')
 
 
+async def decode_recording(session):
+    if not 2 <= len(session.audio) <= 83:
+        raise ValueError('Record between 0.12 and 5 seconds for a voice turn')
+    with OpusCodec() as codec:
+        pcm = b''.join(codec.decode(packet) for packet in session.audio)
+    session.audio.clear()
+    if len(pcm) > MAX_INPUT_BYTES:
+        raise ValueError('Recording limit reached')
+    pcm = await resample(pcm, 16000, 24000)
+    return pcm
+
+
+async def playback(audio, text, label):
+    # The model connection is already closed before device playback.
+    yield {'type': 'stt', 'text': label}
+    yield {'type': 'tts', 'state': 'start'}
+    yield {'type': 'tts', 'state': 'sentence_start', 'text': text or '[AI-generated voice]'}
+    with OpusCodec() as codec:
+        for start in range(0, len(audio), 1920):
+            frame = audio[start:start + 1920]
+            yield codec.encode(frame + bytes(1920 - len(frame)))
+            await asyncio.sleep(0.06)
+    yield {'type': 'tts', 'state': 'stop'}
+
+
 class OneShotPipeline:
     def __init__(self, client, fallback, attempt_file):
         self.client = client
@@ -204,14 +229,7 @@ class OneShotPipeline:
             async for event in self.fallback.respond(session):
                 yield event
             return
-        if not 2 <= len(session.audio) <= 83:
-            raise ValueError('Record between 0.12 and 5 seconds for the one-shot test')
-        with OpusCodec() as codec:
-            pcm = b''.join(codec.decode(packet) for packet in session.audio)
-        session.audio.clear()
-        if len(pcm) > MAX_INPUT_BYTES:
-            raise ValueError('One-shot recording limit reached')
-        pcm = await resample(pcm, 16000, 24000)
+        pcm = await decode_recording(session)
         # O_EXCL is the cross-session/process/restart gate, consumed BEFORE network.
         try:
             fd = os.open(self.attempt_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -232,16 +250,8 @@ class OneShotPipeline:
             del pcm
             audio = await resample(audio, 24000, 16000)
             result.update(status='completed', usage=usage)
-            # The model connection is already closed before device playback.
-            yield {'type': 'stt', 'text': '[AI voice test]'}
-            yield {'type': 'tts', 'state': 'start'}
-            yield {'type': 'tts', 'state': 'sentence_start', 'text': text or '[AI-generated voice]'}
-            with OpusCodec() as codec:
-                for start in range(0, len(audio), 1920):
-                    frame = audio[start:start + 1920]
-                    yield codec.encode(frame + bytes(1920 - len(frame)))
-                    await asyncio.sleep(0.06)
-            yield {'type': 'tts', 'state': 'stop'}
+            async for event in playback(audio, text, '[AI voice test]'):
+                yield event
         except (asyncio.CancelledError, GeneratorExit):
             result['status'] = 'cancelled'
             raise
@@ -254,3 +264,30 @@ class OneShotPipeline:
             with self.attempt_file.open('w') as f:
                 json.dump(result, f)
             print('One-shot test ended; offline mode restored. Status: ' + result['status'], flush=True)
+
+
+class LivePipeline:
+    """User-authorized repeated Q&A; no background requests or automatic retries."""
+
+    def __init__(self, client):
+        self.client = client
+        self.lock = asyncio.Lock()
+
+    async def respond(self, session):
+        if self.lock.locked():
+            raise ValueError('Another voice turn is in progress')
+        async with self.lock:
+            try:
+                pcm = await decode_recording(session)
+                audio, text, usage = await self.client.run(pcm)
+                del pcm
+                audio = await resample(audio, 24000, 16000)
+                print('Live voice response completed. Token totals: ' + json.dumps(usage), flush=True)
+                async for event in playback(audio, text, '[AI-generated voice]'):
+                    yield event
+            except (asyncio.CancelledError, GeneratorExit):
+                raise
+            except Exception as error:
+                code = error.code if isinstance(error, RealtimeFailure) else 'request_failed'
+                print('Live voice turn failed. Category: ' + code, flush=True)
+                raise ValueError('Voice turn ended; press OK for a new question') from None

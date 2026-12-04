@@ -8,3 +8,7 @@ Continuation of the approved voice-terminal plan, task 4. The user confirmed off
 4. Record actual outcome, return to offline mode, verify CI on the combined current main, integrate under standing authorization and clean only this task's branch/worktree.
 
 Existing source/firmware preservation, private configuration, no external task execution, and backup boundaries continue to apply. Native Realtime audio replaces separate ASR/text/TTS calls for this one test, based on current official documentation. Review receives the bounded feature diff, not the earlier full hardware import.
+
+## User-authorized scope update
+
+After the first connectivity failure was diagnosed as missing proxy propagation, the user explicitly authorized ongoing API use: “可以一直保持，我api够用”. Add a separate `--openai-live` mode, mutually exclusive with one-shot mode. Each button submission uses the same bounded native Realtime session; do not automatically retry, record continuously, or reuse one-shot receipts. Keep one active turn per process and release connections on cancellation. Questions are independent, with no retained audio/transcript history. Test repeated turns and failure followed by a user-triggered new turn; review only this new scope extension. Existing one-shot behavior and receipts remain intact. The single-test-only fee authorization is superseded for this explicit live mode, while per-turn bounds remain.

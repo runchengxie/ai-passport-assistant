@@ -27,3 +27,9 @@ The independent code review found lifecycle, transport-bound and flash-approval 
 ## One-shot OpenAI follow-up
 
 Backend code `586d5cc` passes 54 tests, including injected GA Realtime transport, persistent one-use reservation, cancellation and concurrent reservation checks. Independent review found no Critical or Important issues; both Minor suggestions were implemented and verified. The first one-shot attempt failed and its receipt remains consumed. Read-only model access through the shell proxy passed; a direct route probe failed. The user service lacked proxy variables, which explains a deployment connectivity problem. Proxy propagation is corrected without rearming. Actual AI playback and billed usage remain unverified; another voice call needs fresh authorization. LAN transport remains authenticated plaintext WS; the computer-to-OpenAI connection uses WSS, and the OpenAI key never reaches the device.
+
+## Ongoing API authorization and real roundtrip
+
+The user subsequently authorized repeated paid button-triggered Q&A. The explicit `--openai-live` mode keeps the same per-turn limits, with no background calls or automatic retry and no retained conversation context. Independent review of this new scope extension found no material issues.
+
+A real `gpt-realtime-2.1-mini` roundtrip through the corrected proxy succeeded using up to three seconds of the existing prerecorded fixture. Generated audio and an output transcript were received but not retained. The service usage receipt reported 74 input tokens and 104 output tokens. This verifies the external audio protocol and model access, not physical playback of the model response. Actual AI playback on the badge remains pending user confirmation. No firmware change was required.
