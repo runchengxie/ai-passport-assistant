@@ -27,6 +27,7 @@ class RealtimeFailure(ValueError):
     def __init__(self, code):
         self.code = code if code in SAFE_SERVICE_CODES or code in {
             'timeout', 'connection_failed', 'protocol_error', 'service_rejected',
+            'recording_too_long', 'recording_too_short', 'invalid_opus', 'audio_conversion_failed',
         } or (code.startswith('http_') and code[5:].isdigit() and 400 <= int(code[5:]) <= 599) else 'request_failed'
         super().__init__(self.code)
 
@@ -194,10 +195,15 @@ class RealtimeClient:
 
 
 async def decode_recording(session):
-    if not 2 <= len(session.audio) <= 83:
-        raise ValueError('Record between 0.12 and 5 seconds for a voice turn')
-    with OpusCodec() as codec:
-        pcm = b''.join(codec.decode(packet) for packet in session.audio)
+    if len(session.audio) < 2:
+        raise RealtimeFailure('recording_too_short')
+    if len(session.audio) > 83:
+        raise RealtimeFailure('recording_too_long')
+    try:
+        with OpusCodec() as codec:
+            pcm = b''.join(codec.decode(packet) for packet in session.audio)
+    except ValueError:
+        raise RealtimeFailure('invalid_opus') from None
     session.audio.clear()
     if len(pcm) > MAX_INPUT_BYTES:
         raise ValueError('Recording limit reached')
@@ -278,6 +284,7 @@ class LivePipeline:
             raise ValueError('Another voice turn is in progress')
         async with self.lock:
             try:
+                print('Live voice recording submitted. Frames: ' + str(len(session.audio)), flush=True)
                 pcm = await decode_recording(session)
                 audio, text, usage = await self.client.run(pcm)
                 del pcm

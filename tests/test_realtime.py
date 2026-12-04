@@ -327,3 +327,10 @@ async def test_live_mode_failure_does_not_retry_and_next_button_can_recover():
     assert client.calls == 1
     assert any(isinstance(e, bytes) for e in [e async for e in p.respond(recording())])
     assert client.calls == 2
+
+
+async def test_recording_limit_has_specific_safe_category():
+    from passport_assistant.realtime import decode_recording, RealtimeFailure
+    with pytest.raises(RealtimeFailure) as error:
+        await decode_recording(recording(84))
+    assert error.value.code == 'recording_too_long'
