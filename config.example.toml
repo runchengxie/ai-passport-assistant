@@ -1,0 +1,9 @@
+# Copy outside the repository and replace the token with a random secret.
+[server]
+host = "127.0.0.1"
+port = 18791
+token = "REPLACE_WITH_A_RANDOM_DEVICE_TOKEN"
+response_timeout = 90
+# For encrypted transport, configure both:
+# tls_cert = "/private/server.crt"
+# tls_key = "/private/server.key"
