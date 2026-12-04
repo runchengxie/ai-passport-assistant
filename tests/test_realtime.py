@@ -206,3 +206,62 @@ def test_private_config_rejects_nonofficial_endpoint_and_hides_key(tmp_path):
         RealtimeConfig.load(config)
     config.write_text('[openai]\napi_key="secret"\nllm_model=""\nvoice="marin"\n')
     assert 'secret' not in repr(RealtimeConfig.load(config))
+
+
+async def test_cancellation_inside_realtime_receive_closes_socket_and_consumes_gate(tmp_path):
+    receiving = asyncio.Event()
+    closed = asyncio.Event()
+    class BlockedSocket:
+        async def send(self, raw):
+            pass
+        async def recv(self):
+            receiving.set()
+            await asyncio.Future()
+    @asynccontextmanager
+    async def connect(*args, **kwargs):
+        try:
+            yield BlockedSocket()
+        finally:
+            closed.set()
+    marker = tmp_path / 'attempt.json'
+    p = OneShotPipeline(RealtimeClient(RealtimeConfig('secret'), connect=connect),
+                        Pipeline(MockProvider()), marker)
+    async def consume():
+        return [e async for e in p.respond(recording())]
+    task = asyncio.create_task(consume())
+    await asyncio.wait_for(receiving.wait(), 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert closed.is_set()
+    assert json.loads(marker.read_text())['status'] == 'cancelled'
+    assert ([e async for e in p.respond(recording())])[0]['text'] == '[Offline test recording]'
+
+
+async def test_competing_reservations_allow_only_one_external_call(tmp_path, monkeypatch):
+    import passport_assistant.realtime as module
+    conversions = 0
+    barrier = asyncio.Event()
+    async def convert(pcm, source, target):
+        nonlocal conversions
+        conversions += 1
+        if conversions == 2:
+            barrier.set()
+        await barrier.wait()
+        return pcm
+    monkeypatch.setattr(module, 'resample', convert)
+    class Client:
+        calls = 0
+        async def run(self, pcm):
+            self.calls += 1
+            await asyncio.sleep(0)
+            return bytes(1920), 'hello', {}
+    client = Client()
+    marker = tmp_path / 'attempt.json'
+    async def consume():
+        p = OneShotPipeline(client, Pipeline(MockProvider()), marker)
+        return [e async for e in p.respond(recording())]
+    results = await asyncio.gather(consume(), consume(), return_exceptions=True)
+    assert client.calls == 1
+    assert sum(isinstance(r, ValueError) for r in results) == 1
+    assert json.loads(marker.read_text())['status'] == 'completed'

@@ -189,6 +189,11 @@ class OneShotPipeline:
             json.dump(result, f)
             f.flush()
             os.fsync(f.fileno())
+        directory_fd = os.open(self.attempt_file.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
         try:
             audio, text, usage = await self.client.run(pcm)
             del pcm
