@@ -11,3 +11,5 @@ The key remains on the computer. No audio or transcript is logged or retained; l
 Current implementation has automated repeated-turn and failure/recovery coverage. Real API roundtrip and device playback are recorded separately in [hardware validation](hardware-validation.md). Continuous mode permits ongoing charges as explicitly authorized, rather than promising a total dollar cap.
 
 Recording has a 60-second wall-clock deadline; press OK before it expires. This firmware does not automatically submit or show a countdown at the limit. One-shot mode retains its original 4.98-second cap. Long input is decoded/resampled within explicit 60-second byte limits, with a 60-second external-response deadline inside the existing 90-second backend response deadline. Output remains capped to 12 seconds/512 tokens. Long-input limits are automated-test verified; a full-minute physical recording has not been exercised.
+
+Optional [on-demand web search](web-search.md) adds one read-only lookup for current-information questions; it is separately enabled and does not change the firmware.

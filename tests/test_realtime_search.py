@@ -1,0 +1,130 @@
+"""Exercise the voice state machine with real search parsing and injected network I/O."""
+import asyncio
+import copy
+import json
+
+import pytest
+
+from passport_assistant.realtime import RealtimeClient, RealtimeConfig, RealtimeFailure
+from passport_assistant.search import SearchClient
+from test_realtime import events, transport as realtime_transport
+from test_search import result, transport as search_transport
+
+
+def tool_events():
+    base = events()
+    return base[:2] + [base[2], {'type': 'response.done', 'response': {
+        'id': 'r1', 'status': 'completed', 'usage': {'input_tokens': 10, 'output_tokens': 15},
+        'output': [{'type': 'function_call', 'name': 'search_web', 'call_id': 'call_1',
+                    'arguments': '{"query":"上海今天的天气"}'}]}}] + [
+        json.loads(json.dumps(e).replace('r1', 'r2')) for e in base[2:]]
+
+
+async def test_search_tool_roundtrip_then_final_audio_and_aggregated_usage(tmp_path):
+    state, factory = search_transport(result())
+    ws, calls, connect = realtime_transport(tool_events())
+    search = SearchClient('secret', http_client=factory, report=tmp_path / 'sources.html')
+    client = RealtimeClient(RealtimeConfig('secret'), connect=connect, search=search).for_voice('marin')
+    audio, text, usage = await client.run(bytes(9600))
+    assert len(audio) == 5760 and text == '你好'
+    assert usage == {'input_tokens': 30, 'output_tokens': 45}
+    tool_output = next(e['item'] for e in ws.sent if e['type'] == 'conversation.item.create')
+    assert tool_output['type'] == 'function_call_output' and tool_output['call_id'] == 'call_1'
+    evidence = json.loads(tool_output['output'])
+    assert evidence['status'] == 'searched' and evidence['sources'][0]['url'] == 'https://example.com/weather'
+    assert len(state['requests']) == 1 and len(calls) == 1 and ws.closed
+    assert ws.sent[-1]['response']['tool_choice'] == 'none'
+
+
+async def test_regular_question_does_not_search_even_when_enabled():
+    state, factory = search_transport(result())
+    ws, _, connect = realtime_transport(events())
+    audio, text, _ = await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+        search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert audio and text == '你好' and not state['requests']
+    assert ws.sent[0]['session']['tools'][0]['name'] == 'search_web'
+
+
+@pytest.mark.parametrize('mutation', ['unknown', 'malformed', 'extra_argument', 'oversized_query',
+    'multiple', 'missing_call_id', 'repeated', 'wrong_response', 'disabled'])
+async def test_unsafe_tool_sequence_never_performs_extra_search(mutation):
+    e = tool_events()
+    tool = e[3]['response']['output'][0]
+    if mutation == 'unknown': tool['name'] = 'run_command'
+    if mutation == 'malformed': tool['arguments'] = 'not json'
+    if mutation == 'extra_argument': tool['arguments'] = '{"query":"now","url":"https://evil.test"}'
+    if mutation == 'oversized_query': tool['arguments'] = json.dumps({'query': 'x' * 401})
+    if mutation == 'multiple': e[3]['response']['output'].append(copy.deepcopy(tool))
+    if mutation == 'missing_call_id': tool.pop('call_id')
+    if mutation == 'wrong_response': e[3]['response']['id'] = 'unexpected'
+    if mutation == 'repeated':
+        again = copy.deepcopy(e[3]); again['response']['id'] = 'r2'
+        e = e[:5] + [again]
+    state, factory = search_transport(result())
+    _, _, connect = realtime_transport(e)
+    with pytest.raises(RealtimeFailure):
+        await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+            search=None if mutation == 'disabled' else SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert len(state['requests']) == (1 if mutation == 'repeated' else 0)
+
+
+async def test_failed_search_returns_explicit_unavailable_tool_output():
+    state, factory = search_transport(b'private provider detail', status=503)
+    ws, _, connect = realtime_transport(tool_events())
+    await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+        search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    output = next(e['item']['output'] for e in ws.sent if e['type'] == 'conversation.item.create')
+    assert json.loads(output) == {'status': 'unavailable'}
+    assert len(state['requests']) == 1 and 'private provider' not in str(ws.sent)
+
+
+async def test_cancel_during_search_closes_both_transports():
+    state, factory = search_transport(block=True)
+    ws, _, connect = realtime_transport(tool_events())
+    task = asyncio.create_task(RealtimeClient(RealtimeConfig('secret'), connect=connect,
+        search=SearchClient('secret', http_client=factory)).run(bytes(9600)))
+    while not state['requests']: await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError): await task
+    assert ws.closed and state['closed'] and len(state['requests']) == 1
+
+
+def test_search_cli_requires_live_mode_and_source_report(tmp_path):
+    import os
+    import subprocess
+    import sys
+    env = {**os.environ, 'PYTHONPATH': 'backend'}
+    for extra in [[], ['--openai-live', 'missing.toml']]:
+        completed = subprocess.run([sys.executable, '-m', 'passport_assistant',
+            '--config', 'missing.toml', '--audio', 'missing.pcm', '--web-search', *extra],
+            env=env, capture_output=True, text=True)
+        assert completed.returncode == 2
+        assert '--web-search requires --openai-live and --search-report' in completed.stderr
+
+
+async def test_spoken_search_preamble_is_discarded_before_final_answer():
+    import base64
+    e = tool_events()
+    e[3]['response']['output'].insert(0, {'type': 'message'})
+    e[3:3] = [
+        {'type': 'response.output_audio.delta', 'response_id': 'r1',
+         'delta': base64.b64encode(b'12' * 200).decode()},
+        {'type': 'response.output_audio_transcript.delta', 'response_id': 'r1', 'delta': '我查一下'}]
+    state, factory = search_transport(result())
+    _, _, connect = realtime_transport(e)
+    audio, text, _ = await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+        search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert audio == bytes(5760) and text == '你好' and len(state['requests']) == 1
+
+
+async def test_final_audio_limit_still_applies_after_discarded_preamble(monkeypatch):
+    import passport_assistant.realtime as realtime
+    monkeypatch.setattr(realtime, 'MAX_OUTPUT_BYTES', 5000)
+    e = tool_events()
+    e.insert(3, {'type': 'response.output_audio.delta', 'response_id': 'r1', 'delta': 'AAAA'})
+    state, factory = search_transport(result())
+    ws, _, connect = realtime_transport(e)
+    with pytest.raises(RealtimeFailure):
+        await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+            search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert ws.sent[-1]['type'] == 'response.cancel' and len(state['requests']) == 1

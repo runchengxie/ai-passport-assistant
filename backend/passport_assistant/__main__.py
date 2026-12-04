@@ -22,7 +22,17 @@ async def main():
                    help="Explicitly allow one bounded paid Realtime turn, then offline")
     p.add_argument("--attempt-file", type=Path,
                    help="Persistent private single-use receipt; never delete to retry")
+    p.add_argument("--web-search", action="store_true",
+                   help="Enable one read-only web lookup when a live voice question needs it")
+    p.add_argument("--search-report", type=Path,
+                   help="Private HTML file for clickable source links from the latest successful search")
     args = p.parse_args()
+    if args.web_search and (not args.openai_live or not args.search_report):
+        p.error("--web-search requires --openai-live and --search-report")
+    if args.search_report and not args.web_search:
+        p.error("--search-report requires --web-search")
+    if args.search_report and not args.search_report.parent.is_dir():
+        p.error("Source report directory must already exist")
     if bool(args.openai_once) != bool(args.attempt_file):
         p.error("--openai-once and --attempt-file must be provided together")
     if not args.audio.is_file():
@@ -35,7 +45,12 @@ async def main():
         )
     if args.openai_live:
         from .realtime import LivePipeline, RealtimeClient, RealtimeConfig
-        pipeline = LivePipeline(RealtimeClient(RealtimeConfig.load(args.openai_live)))
+        config = RealtimeConfig.load(args.openai_live)
+        search = None
+        if args.web_search:
+            from .search import SearchClient
+            search = SearchClient(config.api_key, report=args.search_report)
+        pipeline = LivePipeline(RealtimeClient(config, search=search))
     async with serve(Config.load(args.config), pipeline):
         if args.openai_live:
             message = "OpenAI live voice ready; each button-submitted question is a bounded paid turn."
@@ -43,6 +58,8 @@ async def main():
             message = "One-shot OpenAI test armed (maximum 5 seconds input); later turns are offline."
         else:
             message = "Offline voice backend ready. Replies are prerecorded; no model API is called."
+        if args.web_search:
+            message += " On-demand web search enabled; source links are available in the private HTML report."
         print(message, flush=True)
         await asyncio.Future()
 
