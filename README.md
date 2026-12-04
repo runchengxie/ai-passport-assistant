@@ -8,6 +8,7 @@ A personal voice terminal for the FoloToy AI Passport: press a button, send spee
 - [Implementation plan](docs/superpowers/plans/2026-12-04-voice-terminal-plan.md)
 - [Setup](docs/setup.md)
 - [Hardware validation](docs/hardware-validation.md)
+- [Whale companion and voice settings](docs/companion-ui.md)
 - [Recovery](docs/recovery.md)
 
 Source code contains no device backups or credentials. Version one provides Q&A, with no external task tools enabled.

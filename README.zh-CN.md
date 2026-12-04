@@ -8,6 +8,7 @@
 - [实施计划](docs/superpowers/plans/2026-12-04-voice-terminal-plan.md)
 - [安装](docs/setup.zh-CN.md)
 - [硬件验收](docs/hardware-validation.md)
+- [鲸鱼娘界面与音色设置](docs/companion-ui.zh-CN.md)
 - [恢复](docs/recovery.zh-CN.md)
 
 源码不包含设备备份或密钥。第一版提供问答，不开放外部任务工具。
