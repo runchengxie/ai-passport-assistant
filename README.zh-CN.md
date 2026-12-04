@@ -2,10 +2,12 @@
 
 [English](README.md)
 
-按键说话，把问题发送到电脑，屏幕显示回答并通过扬声器播报。目前正在开发，已实现离线后端及协议测试，实机与真实模型验收另行记录。
+按键说话，把问题发送到电脑，屏幕显示回答并通过扬声器播报。目前正在开发，离线后端和协议测试已通过，固件已在设备上启动。Wi-Fi 配网和实际播报等待实机验收，尚未开启真实模型调用。
 
 - [设计](docs/superpowers/specs/2026-12-04-voice-terminal.zh-CN.md)
 - [实施计划](docs/superpowers/plans/2026-12-04-voice-terminal-plan.md)
 - [安装](docs/setup.zh-CN.md)
+- [硬件验收](docs/hardware-validation.md)
+- [恢复](docs/recovery.zh-CN.md)
 
 源码不包含设备备份或密钥。第一版提供问答，不开放外部任务工具。
