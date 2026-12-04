@@ -152,3 +152,29 @@ async def test_general_search_stays_unrestricted_and_category_is_validated():
     assert 'filters' not in state['requests'][0][2]['json']['tools'][0]
     with pytest.raises(SearchFailure): await client.search('hi', category='run_command')
     assert len(state['requests']) == 1
+
+
+@pytest.fixture
+def shanghai_midnight(monkeypatch):
+    import os
+    import time
+    from datetime import datetime, timezone
+    old_tz = os.environ.get('TZ')
+    os.environ['TZ'] = 'Asia/Shanghai'
+    time.tzset()
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None): return datetime(2026, 12, 4, 16, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr('passport_assistant.search.datetime', Clock)
+    monkeypatch.setattr('passport_assistant.realtime.datetime', Clock)
+    try: yield
+    finally:
+        if old_tz is None: os.environ.pop('TZ', None)
+        else: os.environ['TZ'] = old_tz
+        time.tzset()
+
+
+async def test_relative_dates_use_host_local_day_after_midnight(shanghai_midnight):
+    state, factory = transport(result())
+    await SearchClient('secret', http_client=factory).search('上海明天的天气')
+    assert '2026-12-05T00:30+08:00' in state['requests'][0][2]['json']['input']

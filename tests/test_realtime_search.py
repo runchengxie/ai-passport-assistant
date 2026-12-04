@@ -161,3 +161,25 @@ async def test_weather_category_reaches_bounded_search_client():
     audio, _, _ = await RealtimeClient(RealtimeConfig('secret'), connect=connect,
         search=SearchClient('secret', http_client=factory)).run(bytes(9600))
     assert audio and 'weather.com.cn' in state['requests'][0][2]['json']['tools'][0]['filters']['allowed_domains']
+
+
+async def test_voice_relative_dates_use_same_host_local_day(monkeypatch):
+    import os
+    import time
+    from datetime import datetime, timezone
+    old_tz = os.environ.get('TZ')
+    os.environ['TZ'] = 'Asia/Shanghai'; time.tzset()
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None): return datetime(2026, 12, 4, 16, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr('passport_assistant.realtime.datetime', Clock)
+    state, factory = search_transport(result())
+    ws, _, connect = realtime_transport(events())
+    try:
+        await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+            search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+        assert '2026-12-05T00:30+08:00' in ws.sent[0]['session']['instructions']
+    finally:
+        if old_tz is None: os.environ.pop('TZ', None)
+        else: os.environ['TZ'] = old_tz
+        time.tzset()

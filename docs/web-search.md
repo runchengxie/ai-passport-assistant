@@ -2,7 +2,7 @@
 
 [中文](web-search.zh-CN.md)
 
-Ask a current-information question, or explicitly say “search for …”. The voice model can request one read-only web lookup, then speak a short answer mentioning the source. Ordinary conversation skips search. Weather questions need a city; the badge does not provide location. Current information can still be unavailable or inaccurate; check the sources when it matters.
+Ask a current-information question, or explicitly say “search for …”. The voice model can request one read-only web lookup, then speak a short answer mentioning the source. Ordinary conversation skips search. Weather questions need a city; the badge does not provide location. Weather searches use a fixed forecast-site allowlist (China Weather, NMC, CMA, weather.gov, Met Office, weather.com, Météo-France, JMA and BOM) to avoid hosted weather widgets without citeable URLs. Other searches remain unrestricted. Relative dates use the computer’s local time and offset; specify another location/time zone explicitly when needed. Current information can still be unavailable or inaccurate; check the sources when it matters.
 
 The deployed voice model and Sage voice stay unchanged. Search uses `gpt-5.4-mini` with the Responses API `web_search` tool and the existing private OpenAI key. This adds paid search/model usage only on requested lookups. It does not enable account actions, purchases, arbitrary URL fetching or background searches. There is no automatic retry.
 
