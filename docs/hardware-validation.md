@@ -51,3 +51,11 @@ Actual boot observation: `Companion: Animation initialized: yes; buffer bytes: 2
 ### Physical visibility correction
 
 The user photograph of the first whale release showed the new colors/subtitles but no character or footer, with the old robot glyph remaining. Resource initialization alone did not establish visible rendering. Investigation traced this to companion creation in the board constructor before `Application::Initialize()` invokes deferred `display->SetupUI()`. Revision `824ba8a` attaches only after base widgets exist, rejects early attachment, and adds a failing-then-passing test that compiles the production SetupUI override. 85 tests and the actual board build pass. App size is 2,418,112 bytes; resource size is unchanged. Sage/bright defaults reflect the explicit user preference. Corrected physical display acceptance is still pending.
+
+### Accepted transparent companion layout
+
+Revision `3496533f0c0cbd8e108345208dab38814fc5f293` uses true RGB565/A8 animation frames (WHALE02) with a 32,256-byte frame buffer. Permanent caption/key hints were removed; a single lower conversation region is separated from the character. The neutral background and a maximum restored brightness of 65 reduce glare. Existing lower brightness values remain respected.
+
+The app (2,418,288 bytes) and combined assets (4,705,250 bytes) were written and explicitly read-back verified after an 8 MiB backup/digest comparison. Bootloader and partition table matched without rewriting them. The entire NVS matched the backup before first boot, and identity readback was unchanged. Actual boot attached the initialized animation to the main display, joined the newly configured Wi-Fi, and obtained a LAN address. The stable alpha backend is active with Sage/bright retained. The user subsequently confirmed that the interface is now OK. Audio-time memory endurance and a full physical 60-second recording remain unmeasured; no restore drill was performed.
+
+86 host/backend tests pass; the actual board build and prior scoped independent alpha/layout review passed. Private logs, manifests and backups remain outside source. Web search is a separate follow-up and was not enabled by this UI release.
