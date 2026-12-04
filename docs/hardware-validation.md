@@ -1,6 +1,6 @@
-# Offline hardware acceptance
+# Hardware acceptance
 
-Code revision: `661dfa7fb08499a83f4964e04b81ff0daf8abf2f`. Firmware variant: `ai-passport-local`, ESP-IDF 6.1.1. The current milestone is offline playback, not live AI Q&A.
+Code revision: `661dfa7fb08499a83f4964e04b81ff0daf8abf2f`. Firmware variant: `ai-passport-local`, ESP-IDF 6.1.1. This section records the accepted offline milestone. The follow-up Realtime adapter uses the same unchanged firmware.
 
 | Check | Observed result |
 |---|---|
@@ -18,8 +18,12 @@ Code revision: `661dfa7fb08499a83f4964e04b81ff0daf8abf2f`. Firmware variant: `ai
 | Physical cancel and volume | User confirmed both work |
 | Runtime language selection | User confirmed Chinese menu and main status; reboot persistence not separately exercised |
 | Physical restore drill | Not performed |
-| OpenAI model calls | Not enabled; no API call performed |
+| OpenAI model calls during offline milestone | Not enabled; no API call performed |
 
 Private deployment manifests, logs and complete backup images remain outside source under the owning data directory. They include identifying information and must not be published. Runtime source is copied to a stable release path, not served from a temporary worktree. No transcript or recording is retained by the offline backend.
 
 The independent code review found lifecycle, transport-bound and flash-approval issues; these were fixed and covered by regression tests before the device was written. Inherited Wi-Fi/volume/network-error labels still fall back to English after selecting Chinese; four main statuses, waiting state and settings have runtime translations.
+
+## One-shot OpenAI follow-up
+
+Backend code `586d5cc` passes 54 tests, including injected GA Realtime transport, persistent one-use reservation, cancellation and concurrent reservation checks. Independent review found no Critical or Important issues; both Minor suggestions were implemented and verified. The backend is armed from a stable release directory for one user-authorized call; real service/model access, device playback and actual usage remain pending. LAN transport remains authenticated plaintext WS; the computer-to-OpenAI connection uses WSS, and the OpenAI key never reaches the device.
