@@ -13,9 +13,10 @@ Code revision: `661dfa7fb08499a83f4964e04b81ff0daf8abf2f`. Firmware variant: `ai
 | Device identity partition after write | Byte-for-byte unchanged |
 | Boot and audio codec initialization | Boot completed; ES8311 initialized |
 | Provisioning hotspot/web server | Device reported AP and web server started |
-| Wi-Fi connection to LAN | Awaiting user provisioning |
-| Microphone upload and audible reply | Awaiting physical test |
-| Physical cancel, volume and language selection | Awaiting physical test |
+| Wi-Fi connection to LAN | Passed; established connection observed on backend |
+| Microphone upload and audible reply | User confirmed audible prerecorded reply after recording/submitting |
+| Physical cancel and volume | User confirmed both work |
+| Runtime language selection | User confirmed Chinese menu and main status; reboot persistence not separately exercised |
 | Physical restore drill | Not performed |
 | OpenAI model calls | Not enabled; no API call performed |
 
