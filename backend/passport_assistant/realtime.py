@@ -1,0 +1,217 @@
+"""Explicit single-use Realtime smoke test; every later turn stays offline."""
+
+import asyncio
+import base64
+from dataclasses import dataclass, field
+import json
+import os
+from pathlib import Path
+import tomllib
+
+from websockets.asyncio.client import connect as websocket_connect
+
+from .audio import OpusCodec
+
+MODEL = 'gpt-realtime-2.1-mini'
+MAX_INPUT_BYTES = 5 * 16000 * 2
+MAX_OUTPUT_BYTES = 12 * 24000 * 2
+
+
+@dataclass(frozen=True)
+class RealtimeConfig:
+    api_key: str = field(repr=False)
+    voice: str = 'marin'
+
+    @classmethod
+    def load(cls, path: Path):
+        with path.open('rb') as f:
+            data = tomllib.load(f)['openai']
+        if data.get('base_url', 'https://api.openai.com/v1').rstrip('/') != 'https://api.openai.com/v1':
+            raise ValueError('Smoke test requires the official OpenAI endpoint')
+        key = data.get('api_key', '').strip()
+        if not key or any(c.isspace() for c in key):
+            raise ValueError('An API key is required in private configuration')
+        voice = data.get('voice', 'marin')
+        if voice not in ('marin', 'cedar'):
+            raise ValueError('Unsupported smoke-test voice')
+        return cls(key, voice)
+
+
+async def resample(pcm, source, target):
+    if (source, target) not in ((16000, 24000), (24000, 16000)):
+        raise ValueError('Unsupported resampling rate')
+    if not pcm or len(pcm) % 2 or len(pcm) > MAX_OUTPUT_BYTES:
+        raise ValueError('Invalid PCM size')
+    process = await asyncio.create_subprocess_exec(
+        'ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 's16le',
+        '-ar', str(source), '-ac', '1', '-i', 'pipe:0', '-t', '12',
+        '-f', 's16le', '-ar', str(target), '-ac', '1', 'pipe:1',
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        async with asyncio.timeout(5):
+            output, _ = await process.communicate(pcm)
+        if process.returncode or not output or len(output) % 2 or len(output) > MAX_OUTPUT_BYTES:
+            raise ValueError('Audio conversion failed')
+        return output
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+
+
+class RealtimeClient:
+    def __init__(self, config, *, connect=websocket_connect):
+        self.config = config
+        self.connect = connect
+
+    async def run(self, pcm):
+        if not 4800 <= len(pcm) <= 5 * 24000 * 2 or len(pcm) % 2:
+            raise ValueError('Realtime recording must be 0.1 to 5 seconds')
+        # A context manager, deliberately not the reconnecting async iterator.
+        async with asyncio.timeout(35):
+            async with self.connect(
+                f'wss://api.openai.com/v1/realtime?model={MODEL}',
+                additional_headers={'Authorization': f'Bearer {self.config.api_key}'},
+                open_timeout=10, close_timeout=2, max_size=1024 * 1024,
+                max_queue=4,
+            ) as ws:
+                async def send(event):
+                    await ws.send(json.dumps(event))
+
+                async def receive():
+                    event = json.loads(await ws.recv())
+                    if not isinstance(event, dict) or event.get('type') == 'error':
+                        # Never surface server messages containing request details.
+                        raise ValueError('Realtime service rejected the test')
+                    return event
+
+                await send({'type': 'session.update', 'session': {
+                    'type': 'realtime', 'model': MODEL,
+                    'output_modalities': ['audio'], 'max_output_tokens': 512,
+                    'instructions': '你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多40个汉字。声音由AI生成。这是一次短测试，不执行任何外部操作。',
+                    'tools': [],
+                    'audio': {
+                        'input': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'turn_detection': None},
+                        'output': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'voice': self.config.voice},
+                    },
+                }})
+                for _ in range(32):
+                    event = await receive()
+                    if event.get('type') == 'session.updated':
+                        session = event.get('session', {})
+                        audio = session.get('audio', {})
+                        if (session.get('type') != 'realtime'
+                            or session.get('model') != MODEL
+                            or session.get('max_output_tokens') != 512
+                            or session.get('output_modalities') != ['audio']
+                            or audio.get('input', {}).get('turn_detection', 'missing') is not None
+                            or any(audio.get(direction, {}).get('format') != {'type': 'audio/pcm', 'rate': 24000}
+                                   for direction in ('input', 'output'))):
+                            raise ValueError('Realtime limits were not acknowledged')
+                        break
+                else:
+                    raise ValueError('Realtime session was not acknowledged')
+                for start in range(0, len(pcm), 9600):
+                    await send({'type': 'input_audio_buffer.append',
+                                'audio': base64.b64encode(pcm[start:start + 9600]).decode('ascii')})
+                await send({'type': 'input_audio_buffer.commit'})
+                for _ in range(32):
+                    if (await receive()).get('type') == 'input_audio_buffer.committed':
+                        break
+                else:
+                    raise ValueError('Realtime audio was not acknowledged')
+                await send({'type': 'response.create', 'response': {
+                    'output_modalities': ['audio'], 'max_output_tokens': 512,
+                }})
+                output = bytearray()
+                text = ''
+                response_id = None
+                for _ in range(4096):
+                    event = await receive()
+                    kind = event.get('type')
+                    if kind == 'response.created':
+                        if response_id or not event.get('response', {}).get('id'):
+                            raise ValueError('Unexpected Realtime response')
+                        response_id = event['response']['id']
+                    elif kind in ('response.output_audio.delta', 'response.output_audio_transcript.delta'):
+                        if not response_id or event.get('response_id') != response_id:
+                            raise ValueError('Unexpected Realtime response stream')
+                        if kind == 'response.output_audio.delta':
+                            chunk = base64.b64decode(event.get('delta', ''), validate=True)
+                            if len(output) + len(chunk) > MAX_OUTPUT_BYTES:
+                                await send({'type': 'response.cancel'})
+                                raise ValueError('Realtime audio duration limit reached')
+                            output.extend(chunk)
+                        else:
+                            text += event.get('delta', '')
+                            if len(text) > 1000:
+                                raise ValueError('Realtime text limit reached')
+                    elif kind == 'response.done':
+                        response = event.get('response', {})
+                        if (not response_id or response.get('id') != response_id
+                            or response.get('status') != 'completed'
+                            or not output or len(output) % 2):
+                            raise ValueError('Realtime response did not complete')
+                        usage = {k: v for k, v in response.get('usage', {}).items()
+                                 if k in ('input_tokens', 'output_tokens') and type(v) is int and v >= 0}
+                        return bytes(output), text, usage
+                raise ValueError('Realtime event limit reached')
+
+
+class OneShotPipeline:
+    def __init__(self, client, fallback, attempt_file):
+        self.client = client
+        self.fallback = fallback
+        self.attempt_file = Path(attempt_file)
+
+    async def respond(self, session):
+        if self.attempt_file.exists():
+            async for event in self.fallback.respond(session):
+                yield event
+            return
+        if not 2 <= len(session.audio) <= 83:
+            raise ValueError('Record between 0.12 and 5 seconds for the one-shot test')
+        with OpusCodec() as codec:
+            pcm = b''.join(codec.decode(packet) for packet in session.audio)
+        session.audio.clear()
+        if len(pcm) > MAX_INPUT_BYTES:
+            raise ValueError('One-shot recording limit reached')
+        pcm = await resample(pcm, 16000, 24000)
+        # O_EXCL is the cross-session/process/restart gate, consumed BEFORE network.
+        try:
+            fd = os.open(self.attempt_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raise ValueError('One-shot test was already reserved') from None
+        result = {'status': 'reserved', 'model': MODEL}
+        with os.fdopen(fd, 'w') as f:
+            json.dump(result, f)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            audio, text, usage = await self.client.run(pcm)
+            del pcm
+            audio = await resample(audio, 24000, 16000)
+            result.update(status='completed', usage=usage)
+            # The model connection is already closed before device playback.
+            yield {'type': 'stt', 'text': '[AI voice test]'}
+            yield {'type': 'tts', 'state': 'start'}
+            yield {'type': 'tts', 'state': 'sentence_start', 'text': text or '[AI-generated voice]'}
+            with OpusCodec() as codec:
+                for start in range(0, len(audio), 1920):
+                    frame = audio[start:start + 1920]
+                    yield codec.encode(frame + bytes(1920 - len(frame)))
+                    await asyncio.sleep(0.06)
+            yield {'type': 'tts', 'state': 'stop'}
+        except (asyncio.CancelledError, GeneratorExit):
+            result['status'] = 'cancelled'
+            raise
+        except Exception:
+            result['status'] = 'failed'
+            raise ValueError('One-shot test ended; offline mode restored') from None
+        finally:
+            # Retain only metadata, never recordings, transcripts or credentials.
+            with self.attempt_file.open('w') as f:
+                json.dump(result, f)
+            print('One-shot test ended; offline mode restored. Status: ' + result['status'], flush=True)
