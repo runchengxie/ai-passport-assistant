@@ -134,3 +134,21 @@ async def test_sixth_distinct_source_does_not_leave_its_claim_in_evidence():
     evidence = await SearchClient('secret', http_client=factory).search('now')
     assert len(evidence['sources']) == 5 and 'claim5' not in evidence['text']
     assert 'claim4' in evidence['text']
+
+
+async def test_weather_uses_citeable_forecast_websites_not_unsourced_widget():
+    state, factory = transport(result())
+    evidence = await SearchClient('secret', http_client=factory).search('上海明天的天气', category='weather')
+    assert evidence['status'] == 'searched'
+    assert state['requests'][0][2]['json']['tools'][0]['filters'] == {'allowed_domains': [
+        'weather.com.cn', 'nmc.cn', 'cma.gov.cn', 'weather.gov', 'metoffice.gov.uk',
+        'weather.com', 'meteofrance.com', 'jma.go.jp', 'bom.gov.au']}
+
+
+async def test_general_search_stays_unrestricted_and_category_is_validated():
+    state, factory = transport(result())
+    client = SearchClient('secret', http_client=factory)
+    await client.search('Python最新版本', category='general')
+    assert 'filters' not in state['requests'][0][2]['json']['tools'][0]
+    with pytest.raises(SearchFailure): await client.search('hi', category='run_command')
+    assert len(state['requests']) == 1

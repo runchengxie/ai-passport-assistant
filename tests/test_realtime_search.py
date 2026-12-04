@@ -16,7 +16,7 @@ def tool_events():
     return base[:2] + [base[2], {'type': 'response.done', 'response': {
         'id': 'r1', 'status': 'completed', 'usage': {'input_tokens': 10, 'output_tokens': 15},
         'output': [{'type': 'function_call', 'name': 'search_web', 'call_id': 'call_1',
-                    'arguments': '{"query":"上海今天的天气"}'}]}}] + [
+                    'arguments': '{"query":"上海今天的天气","category":"general"}'}]}}] + [
         json.loads(json.dumps(e).replace('r1', 'r2')) for e in base[2:]]
 
 
@@ -52,8 +52,8 @@ async def test_unsafe_tool_sequence_never_performs_extra_search(mutation):
     tool = e[3]['response']['output'][0]
     if mutation == 'unknown': tool['name'] = 'run_command'
     if mutation == 'malformed': tool['arguments'] = 'not json'
-    if mutation == 'extra_argument': tool['arguments'] = '{"query":"now","url":"https://evil.test"}'
-    if mutation == 'oversized_query': tool['arguments'] = json.dumps({'query': 'x' * 401})
+    if mutation == 'extra_argument': tool['arguments'] = '{"query":"now","category":"general","url":"https://evil.test"}'
+    if mutation == 'oversized_query': tool['arguments'] = json.dumps({'query': 'x' * 401, 'category': 'general'})
     if mutation == 'multiple': e[3]['response']['output'].append(copy.deepcopy(tool))
     if mutation == 'missing_call_id': tool.pop('call_id')
     if mutation == 'wrong_response': e[3]['response']['id'] = 'unexpected'
@@ -151,3 +151,13 @@ def test_report_cannot_replace_startup_inputs(tmp_path, input_name, alias):
     assert completed.returncode == 2
     assert 'Source report must not replace a startup input' in completed.stderr
     assert protected.read_text() == 'original private input'
+
+
+async def test_weather_category_reaches_bounded_search_client():
+    e = tool_events()
+    e[3]['response']['output'][0]['arguments'] = json.dumps({'query': '上海天气', 'category': 'weather'})
+    state, factory = search_transport(result())
+    _, _, connect = realtime_transport(e)
+    audio, _, _ = await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+        search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert audio and 'weather.com.cn' in state['requests'][0][2]['json']['tools'][0]['filters']['allowed_domains']
