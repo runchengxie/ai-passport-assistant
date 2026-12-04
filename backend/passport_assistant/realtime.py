@@ -2,7 +2,7 @@
 
 import asyncio
 import base64
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 import os
 from pathlib import Path
@@ -12,6 +12,7 @@ from websockets.asyncio.client import connect as websocket_connect
 from websockets.exceptions import InvalidStatus
 
 from .audio import OpusCodec
+from .voices import valid_voice
 
 MODEL = 'gpt-realtime-2.1-mini'
 MAX_INPUT_BYTES = 60 * 16000 * 2
@@ -48,8 +49,8 @@ class RealtimeConfig:
         if not key or any(c.isspace() for c in key):
             raise ValueError('An API key is required in private configuration')
         voice = data.get('voice', 'marin')
-        if voice not in ('marin', 'cedar'):
-            raise ValueError('Unsupported smoke-test voice')
+        if not valid_voice(voice):
+            raise ValueError('Unsupported voice')
         return cls(key, voice)
 
 
@@ -83,9 +84,22 @@ class RealtimeClient:
         self.config = config
         self.connect = connect
 
+    def for_voice(self, voice):
+        if not valid_voice(voice):
+            raise ValueError('Unsupported voice')
+        return RealtimeClient(replace(self.config, voice=voice), connect=self.connect)
+
     async def run(self, pcm):
+        return await self._guarded(pcm=pcm)
+
+    async def run_text(self, text):
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 200:
+            raise ValueError('Audition text must contain 1 to 200 characters')
+        return await self._guarded(input_text=text)
+
+    async def _guarded(self, **inputs):
         try:
-            return await self._run(pcm)
+            return await self._run(**inputs)
         except RealtimeFailure:
             raise
         except TimeoutError:
@@ -97,8 +111,8 @@ class RealtimeClient:
         except Exception:
             raise RealtimeFailure('protocol_error') from None
 
-    async def _run(self, pcm):
-        if not 4800 <= len(pcm) <= 60 * 24000 * 2 or len(pcm) % 2:
+    async def _run(self, pcm=None, input_text=None):
+        if input_text is None and (pcm is None or not 4800 <= len(pcm) <= 60 * 24000 * 2 or len(pcm) % 2):
             raise ValueError('Realtime recording must be 0.1 to 60 seconds')
         # A context manager, deliberately not the reconnecting async iterator.
         async with asyncio.timeout(60):
@@ -148,15 +162,23 @@ class RealtimeClient:
                         break
                 else:
                     raise ValueError('Realtime session was not acknowledged')
-                for start in range(0, len(pcm), 9600):
-                    await send({'type': 'input_audio_buffer.append',
-                                'audio': base64.b64encode(pcm[start:start + 9600]).decode('ascii')})
-                await send({'type': 'input_audio_buffer.commit'})
+                if input_text is not None:
+                    await send({'type': 'conversation.item.create', 'item': {
+                        'type': 'message', 'role': 'user',
+                        'content': [{'type': 'input_text', 'text': input_text}],
+                    }})
+                    acknowledgement = 'conversation.item.done'
+                else:
+                    for start in range(0, len(pcm), 9600):
+                        await send({'type': 'input_audio_buffer.append',
+                                    'audio': base64.b64encode(pcm[start:start + 9600]).decode('ascii')})
+                    await send({'type': 'input_audio_buffer.commit'})
+                    acknowledgement = 'input_audio_buffer.committed'
                 for _ in range(32):
-                    if (await receive()).get('type') == 'input_audio_buffer.committed':
+                    if (await receive()).get('type') == acknowledgement:
                         break
                 else:
-                    raise ValueError('Realtime audio was not acknowledged')
+                    raise ValueError('Realtime input was not acknowledged')
                 await send({'type': 'response.create', 'response': {
                     'output_modalities': ['audio'], 'max_output_tokens': 512,
                 }})
@@ -287,7 +309,8 @@ class LivePipeline:
             try:
                 print('Live voice recording submitted. Frames: ' + str(len(session.audio)), flush=True)
                 pcm = await decode_recording(session, max_frames=1000)
-                audio, text, usage = await self.client.run(pcm)
+                client = self.client.for_voice(session.voice) if session.voice else self.client
+                audio, text, usage = await client.run(pcm)
                 del pcm
                 audio = await resample(audio, 24000, 16000)
                 print('Live voice response completed. Token totals: ' + json.dumps(usage), flush=True)

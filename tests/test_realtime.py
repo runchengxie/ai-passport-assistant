@@ -369,3 +369,39 @@ async def test_live_mode_accepts_nearly_sixty_second_question():
     reply = [e async for e in LivePipeline(client).respond(recording(999))]
     assert client.seen == 999 * 960 * 3
     assert reply[-1]['state'] == 'stop'
+
+
+@pytest.mark.parametrize('voice', ['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar'])
+def test_config_accepts_documented_voice(tmp_path, voice):
+    p = tmp_path / 'provider.toml'
+    p.write_text('[openai]\napi_key="secret"\nvoice="' + voice + '"\n')
+    assert RealtimeConfig.load(p).voice == voice
+
+
+async def test_text_audition_uses_one_manual_response_and_no_audio_upload():
+    e = events()
+    e[1] = {'type': 'conversation.item.done'}
+    ws, calls, connect = transport(e)
+    client = RealtimeClient(RealtimeConfig('secret'), connect=connect)
+    audio, text, usage = await client.run_text('你好，我是你的鲸鱼助手。')
+    assert audio and text and usage and ws.closed
+    assert [event['type'] for event in ws.sent] == ['session.update', 'conversation.item.create', 'response.create']
+    assert len(calls) == 1
+
+
+async def test_client_voice_selection_is_immutable_and_per_turn():
+    from passport_assistant.realtime import LivePipeline
+    class Client:
+        selected = []
+        def for_voice(self, voice):
+            self.selected.append(voice)
+            return self
+        async def run(self, pcm):
+            return bytes(5760), 'hello', {}
+    client = Client()
+    pipeline = LivePipeline(client)
+    for voice in ('coral', 'shimmer'):
+        s = recording()
+        s.voice = voice
+        [e async for e in pipeline.respond(s)]
+    assert client.selected == ['coral', 'shimmer']

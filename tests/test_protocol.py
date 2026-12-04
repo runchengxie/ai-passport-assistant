@@ -87,3 +87,16 @@ def test_stop_after_recording_deadline_is_rejected(monkeypatch):
     )
     with pytest.raises(ProtocolError):
         s.accept('{"type":"listen","state":"stop"}')
+
+
+def test_voice_is_allowlisted_per_manual_turn_and_isolated():
+    s = ready()
+    s.accept('{"type":"listen","state":"start","voice":"coral"}')
+    assert s.voice == 'coral'
+    s.abort()
+    s.accept('{"type":"listen","state":"start","voice":"shimmer"}')
+    assert s.voice == 'shimmer'
+    assert ready().voice is None
+    s.abort()
+    with pytest.raises(ProtocolError):
+        s.accept('{"type":"listen","state":"start","voice":"https://evil.invalid"}')

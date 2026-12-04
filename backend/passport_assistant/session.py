@@ -1,6 +1,7 @@
 import json
 import time
 import uuid
+from .voices import valid_voice
 
 
 class ProtocolError(ValueError):
@@ -16,6 +17,7 @@ class Session:
         self.state = "new"
         self.audio = []
         self.history = []
+        self.voice = None
         self.started = 0.0
         self.recording_timeout = recording_timeout
 
@@ -78,6 +80,10 @@ class Session:
                 and self.state == "idle"
                 and msg.get("mode", "manual") in ("manual", "auto")
             ):
+                voice = msg.get('voice')
+                if voice is not None and not valid_voice(voice):
+                    raise ProtocolError('Unsupported voice')
+                self.voice = voice
                 self.audio.clear()
                 self.started = time.monotonic()
                 self.state = "listening"
