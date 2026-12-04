@@ -265,3 +265,31 @@ async def test_competing_reservations_allow_only_one_external_call(tmp_path, mon
     assert client.calls == 1
     assert sum(isinstance(r, ValueError) for r in results) == 1
     assert json.loads(marker.read_text())['status'] == 'completed'
+
+
+async def test_network_failure_receipt_keeps_safe_category_without_secret(tmp_path):
+    @asynccontextmanager
+    async def connect(*args, **kwargs):
+        raise OSError('secret network details')
+        yield
+    marker = tmp_path / 'attempt.json'
+    p = OneShotPipeline(RealtimeClient(RealtimeConfig('secret'), connect=connect),
+                        Pipeline(MockProvider()), marker)
+    with pytest.raises(ValueError):
+        [e async for e in p.respond(recording())]
+    result = marker.read_text()
+    assert json.loads(result)['error_code'] == 'connection_failed'
+    assert 'secret' not in result
+
+
+async def test_service_error_receipt_preserves_only_allowlisted_code(tmp_path):
+    ws, _, connect = transport([{'type': 'error', 'error': {
+        'code': 'insufficient_quota', 'message': 'secret'}}])
+    marker = tmp_path / 'attempt.json'
+    p = OneShotPipeline(RealtimeClient(RealtimeConfig('secret'), connect=connect),
+                        Pipeline(MockProvider()), marker)
+    with pytest.raises(ValueError):
+        [e async for e in p.respond(recording())]
+    result = marker.read_text()
+    assert json.loads(result)['error_code'] == 'insufficient_quota'
+    assert 'secret' not in result and ws.closed

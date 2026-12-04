@@ -9,12 +9,27 @@ from pathlib import Path
 import tomllib
 
 from websockets.asyncio.client import connect as websocket_connect
+from websockets.exceptions import InvalidStatus
 
 from .audio import OpusCodec
 
 MODEL = 'gpt-realtime-2.1-mini'
 MAX_INPUT_BYTES = 5 * 16000 * 2
 MAX_OUTPUT_BYTES = 12 * 24000 * 2
+SAFE_SERVICE_CODES = frozenset({
+    'invalid_api_key', 'model_not_found', 'insufficient_quota',
+    'permission_denied', 'unsupported_country_region_territory',
+    'rate_limit_exceeded', 'invalid_request_error',
+})
+
+
+class RealtimeFailure(ValueError):
+    def __init__(self, code):
+        self.code = code if code in SAFE_SERVICE_CODES or code in {
+            'timeout', 'connection_failed', 'protocol_error', 'service_rejected',
+        } or (code.startswith('http_') and code[5:].isdigit() and 400 <= int(code[5:]) <= 599) else 'request_failed'
+        super().__init__(self.code)
+
 
 
 @dataclass(frozen=True)
@@ -67,6 +82,20 @@ class RealtimeClient:
         self.connect = connect
 
     async def run(self, pcm):
+        try:
+            return await self._run(pcm)
+        except RealtimeFailure:
+            raise
+        except TimeoutError:
+            raise RealtimeFailure('timeout') from None
+        except InvalidStatus as error:
+            raise RealtimeFailure('http_' + str(error.response.status_code)) from None
+        except OSError:
+            raise RealtimeFailure('connection_failed') from None
+        except Exception:
+            raise RealtimeFailure('protocol_error') from None
+
+    async def _run(self, pcm):
         if not 4800 <= len(pcm) <= 5 * 24000 * 2 or len(pcm) % 2:
             raise ValueError('Realtime recording must be 0.1 to 5 seconds')
         # A context manager, deliberately not the reconnecting async iterator.
@@ -82,9 +111,13 @@ class RealtimeClient:
 
                 async def receive():
                     event = json.loads(await ws.recv())
-                    if not isinstance(event, dict) or event.get('type') == 'error':
-                        # Never surface server messages containing request details.
-                        raise ValueError('Realtime service rejected the test')
+                    if not isinstance(event, dict):
+                        raise RealtimeFailure('protocol_error')
+                    if event.get('type') == 'error':
+                        # Never retain server messages or unrecognized error strings.
+                        error = event.get('error', {})
+                        code = error.get('code') if isinstance(error, dict) else None
+                        raise RealtimeFailure(code if code in SAFE_SERVICE_CODES else 'service_rejected')
                     return event
 
                 await send({'type': 'session.update', 'session': {
@@ -212,8 +245,9 @@ class OneShotPipeline:
         except (asyncio.CancelledError, GeneratorExit):
             result['status'] = 'cancelled'
             raise
-        except Exception:
+        except Exception as error:
             result['status'] = 'failed'
+            result['error_code'] = error.code if isinstance(error, RealtimeFailure) else 'request_failed'
             raise ValueError('One-shot test ended; offline mode restored') from None
         finally:
             # Retain only metadata, never recordings, transcripts or credentials.
