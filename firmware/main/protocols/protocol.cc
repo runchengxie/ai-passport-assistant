@@ -95,14 +95,14 @@ void Protocol::SendStartListening(ListeningMode mode) {
     }
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     Settings terminal("terminal");
-    message +=
-        ",\"voice\":\"" +
-        std::string(LocalVoices::ValidOrDefault(terminal.GetString("voice", "marin").c_str())) +
-        "\"";
-    message +=
-        ",\"voice_style\":\"" +
-        std::string(LocalVoices::ValidStyle(terminal.GetString("voice_style", "natural").c_str())) +
-        "\"";
+    message += ",\"voice\":\"" +
+               std::string(LocalVoices::ValidOrDefault(
+                   terminal.GetString("voice", LocalVoices::kDefaultVoice).c_str())) +
+               "\"";
+    message += ",\"voice_style\":\"" +
+               std::string(LocalVoices::ValidStyle(
+                   terminal.GetString("voice_style", LocalVoices::kDefaultStyle).c_str())) +
+               "\"";
     message +=
         ",\"locale\":\"" + std::string(terminal.GetBool("zh", false) ? "zh-CN" : "en") + "\"";
 #endif

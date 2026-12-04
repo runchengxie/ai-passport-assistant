@@ -70,7 +70,7 @@ public:
     }
     void InitializeCompanion() {
         DisplayLockGuard lock(this);
-        if (scene_)
+        if (scene_ || !IsSetupUICalled() || emoji_box_ == nullptr)
             return;
         zh_ = Settings("terminal").GetBool("zh", false);
         gif_controller_.reset();
@@ -87,6 +87,12 @@ public:
         ApplyLayout();
         scene_->Set(phase_, zh_);
         UpdateHint();
+        ESP_LOGI("Companion", "Attached to initialized main display");
+    }
+    void SetupUI() override {
+        if (!IsSetupUICalled())
+            SpiLcdDisplay::SetupUI();
+        InitializeCompanion();
     }
     bool MenuActive() const { return menu_; }
     void SetTheme(Theme* theme) override {
@@ -172,15 +178,16 @@ public:
     void CycleVoice() {
         {
             Settings settings("terminal", true);
-            settings.SetString("voice",
-                               LocalVoices::Next(settings.GetString("voice", "marin").c_str()));
+            settings.SetString(
+                "voice",
+                LocalVoices::Next(settings.GetString("voice", LocalVoices::kDefaultVoice).c_str()));
         }
         Render();
     }
     void CycleStyle() {
         {
             Settings settings("terminal", true);
-            const auto current = settings.GetString("voice_style", "natural");
+            const auto current = settings.GetString("voice_style", LocalVoices::kDefaultStyle);
             settings.SetString("voice_style", current == "natural"  ? "bright"
                                               : current == "bright" ? "soft"
                                                                     : "natural");
@@ -200,9 +207,9 @@ public:
     void Render() {
         SpiLcdDisplay::SetStatus(LocalText(LocalKey::Settings, zh_));
         Settings settings("terminal");
-        const auto voice =
-            LocalVoices::ValidOrDefault(settings.GetString("voice", "marin").c_str());
-        const auto style = settings.GetString("voice_style", "natural");
+        const auto voice = LocalVoices::ValidOrDefault(
+            settings.GetString("voice", LocalVoices::kDefaultVoice).c_str());
+        const auto style = settings.GetString("voice_style", LocalVoices::kDefaultStyle);
         const LocalKey keys[] = {LocalKey::Language, LocalKey::Voice, LocalKey::Style,
                                  LocalKey::Wifi, LocalKey::Back};
         std::string text;

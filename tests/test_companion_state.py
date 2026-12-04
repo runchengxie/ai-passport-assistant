@@ -22,7 +22,7 @@ int main() {
     assert(s.Seconds(100000) == 0);
     s.Set(CompanionPhase::Listening, 0xffffff00U);
     assert(s.Seconds(0x00000ab8U) == 3);
-    assert(std::strcmp(LocalVoices::ValidOrDefault("injected"), "marin") == 0);
+    assert(std::strcmp(LocalVoices::ValidOrDefault("injected"), "sage") == 0);
     assert(std::strcmp(LocalVoices::Next("verse"), "marin") == 0);
 }
 ''')
@@ -34,4 +34,4 @@ int main() {
 
 def test_voice_catalogs_and_pixel_bounds_match_embedded_contract():
     header = (ROOT / 'firmware/main/local_terminal/voices.h').read_text()
-    assert tuple(re.findall(r'"([a-z]+)"', header.split('kStyles')[0])) == VOICES
+    assert tuple(re.findall(r'"([a-z]+)"', re.search(r'kNames\[\]\s*=\s*\{([^}]+)\}', header, re.S).group(1))) == VOICES
