@@ -33,6 +33,13 @@ async def main():
         p.error("--search-report requires --web-search")
     if args.search_report and not args.search_report.parent.is_dir():
         p.error("Source report directory must already exist")
+    if args.search_report:
+        inputs = (args.config, args.audio, args.openai_live, args.openai_once, args.attempt_file)
+        for input_path in inputs:
+            if input_path and (args.search_report.resolve() == input_path.resolve()
+                or (args.search_report.exists() and input_path.exists()
+                    and args.search_report.samefile(input_path))):
+                p.error("Source report must not replace a startup input")
     if bool(args.openai_once) != bool(args.attempt_file):
         p.error("--openai-once and --attempt-file must be provided together")
     if not args.audio.is_file():

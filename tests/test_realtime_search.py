@@ -128,3 +128,26 @@ async def test_final_audio_limit_still_applies_after_discarded_preamble(monkeypa
         await RealtimeClient(RealtimeConfig('secret'), connect=connect,
             search=SearchClient('secret', http_client=factory)).run(bytes(9600))
     assert ws.sent[-1]['type'] == 'response.cancel' and len(state['requests']) == 1
+
+
+@pytest.mark.parametrize('input_name', ['config.toml', 'providers.toml', 'audio.pcm'])
+@pytest.mark.parametrize('alias', ['direct', 'symlink', 'hardlink'])
+def test_report_cannot_replace_startup_inputs(tmp_path, input_name, alias):
+    import os
+    import subprocess
+    import sys
+    for name in ['config.toml', 'providers.toml', 'audio.pcm']:
+        (tmp_path / name).write_text('original private input')
+    protected = tmp_path / input_name
+    report = protected
+    if alias != 'direct':
+        report = tmp_path / 'alias.html'
+        if alias == 'symlink': report.symlink_to(protected)
+        else: os.link(protected, report)
+    completed = subprocess.run([sys.executable, '-m', 'passport_assistant',
+        '--config', str(tmp_path / 'config.toml'), '--audio', str(tmp_path / 'audio.pcm'),
+        '--openai-live', str(tmp_path / 'providers.toml'), '--web-search', '--search-report', str(report)],
+        env={**os.environ, 'PYTHONPATH': 'backend'}, capture_output=True, text=True)
+    assert completed.returncode == 2
+    assert 'Source report must not replace a startup input' in completed.stderr
+    assert protected.read_text() == 'original private input'

@@ -43,7 +43,7 @@ def extract_evidence(data):
         for part in item.get('content', []):
             if part.get('type') != 'output_text' or not isinstance(part.get('text'), str):
                 continue
-            text += part['text']
+            part_sources = []
             for citation in part.get('annotations', []):
                 url = citation.get('url')
                 if citation.get('type') != 'url_citation' or not isinstance(url, str) or len(url) > 2048:
@@ -52,13 +52,22 @@ def extract_evidence(data):
                 if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
                     or any(ord(c) < 33 for c in url)):
                     continue
-                if len(sources) < 5 and all(source['url'] != url for source in sources):
+                if all(source['url'] != url for source in part_sources):
                     title = citation.get('title')
-                    sources.append({'title': (title if isinstance(title, str) and title else parsed.hostname)[:160],
+                    part_sources.append({'title': (title if isinstance(title, str) and title else parsed.hostname)[:160],
                                     'url': url})
+            # Text parts and their citations are atomic: never keep an uncited prefix
+            # or a claim whose distinct source was dropped by the source budget.
+            addition = ('\n' if text else '') + part['text']
+            new_sources = [source for source in part_sources
+                           if all(existing['url'] != source['url'] for existing in sources)]
+            if (part_sources and part['text'].strip() and len(text) + len(addition) <= 6000
+                and len(sources) + len(new_sources) <= 5):
+                text += addition
+                sources.extend(new_sources)
     if not text.strip() or not sources:
         raise SearchFailure()
-    return {'status': 'searched', 'text': text[:6000], 'sources': sources,
+    return {'status': 'searched', 'text': text, 'sources': sources,
             'retrieved_at': datetime.now(timezone.utc).isoformat(timespec='seconds')}
 
 

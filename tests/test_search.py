@@ -39,7 +39,7 @@ def transport(payload=None, status=200, block=False):
 
 async def test_search_extracts_bounded_citations_and_forces_real_search(tmp_path):
     data = result()
-    data['output'][1]['content'][0]['text'] *= 4000
+    data['output'][1]['content'][0]['text'] *= 1000
     state, factory = transport(data)
     report = tmp_path / 'sources.html'
     evidence = await SearchClient('private-key', http_client=factory, report=report).search('上海天气')
@@ -105,3 +105,32 @@ async def test_timeout_closes_search_without_retry(monkeypatch):
     with pytest.raises(SearchFailure):
         await SearchClient('secret', http_client=factory).search('now')
     assert state['closed'] and len(state['requests']) == 1
+
+
+async def test_sources_cannot_be_detached_from_discarded_text():
+    data = result()
+    data['output'][1]['content'].insert(0, {'type': 'output_text', 'text': 'A' * 6000, 'annotations': []})
+    state, factory = transport(data)
+    evidence = await SearchClient('secret', http_client=factory).search('now')
+    assert evidence['text'] == '晴，20度。'
+    assert evidence['sources'] == [{'title': 'Weather', 'url': 'https://example.com/weather'}]
+
+
+async def test_oversized_cited_part_is_rejected_instead_of_detaching_its_citation():
+    data = result()
+    data['output'][1]['content'][0]['text'] = 'A' * 6000 + 'cited B'
+    _, factory = transport(data)
+    with pytest.raises(SearchFailure):
+        await SearchClient('secret', http_client=factory).search('now')
+
+
+async def test_sixth_distinct_source_does_not_leave_its_claim_in_evidence():
+    data = result()
+    data['output'][1]['content'] = [
+        {'type': 'output_text', 'text': 'claim' + str(i), 'annotations': [
+            {'type': 'url_citation', 'url': 'https://example.com/' + str(i), 'title': str(i)}]}
+        for i in range(6)]
+    _, factory = transport(data)
+    evidence = await SearchClient('secret', http_client=factory).search('now')
+    assert len(evidence['sources']) == 5 and 'claim5' not in evidence['text']
+    assert 'claim4' in evidence['text']
