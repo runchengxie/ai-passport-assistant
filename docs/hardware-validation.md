@@ -39,3 +39,11 @@ A real `gpt-realtime-2.1-mini` roundtrip through the corrected proxy succeeded u
 User confirmed that two short consecutive questions succeeded after diagnostic logging was added. Backend observations: 29 frames (1.74 seconds), then 48 frames (2.88 seconds), each followed by a real model response. The earlier two failed requests lacked sufficient metadata to establish their exact cause. Do not claim that every earlier error was caused by the old 4.98-second cap.
 
 The user requested half-minute/minute questions. Live mode now accepts up to 1,000 frames/60 seconds; one-shot mode stays at 83 frames. Directional PCM resampling bounds were raised for input only, with unchanged output limits. Tests cover a 9-second input, 999 frames, refusal at 1,001 frames, and recovery after a specific recording error on the same WebSocket. Human-readable messages come from locale catalogs; protocol errors still default to English because firmware locale negotiation is not implemented. Full-minute physical acceptance remains pending.
+
+## Whale companion deployment
+
+Code revision `fe684f8840520fa982265f7519af4439c0fc4523` (compiled UI/backend code `bbc0e03`, followed by documentation-only changes) was packaged with 2,417,984-byte app and 4,416,394-byte combined assets. The existing 8 MiB configured firmware was fully backed up and device-digest verified before installation. All four written segments passed explicit verification; NVS was not rewritten and the identity partition matched the pre-write backup.
+
+Actual boot observation: `Companion: Animation initialized: yes; buffer bytes: 21504`. No panic/assert/heap-corruption marker was observed in the captured boot interval. Backend runs from stable release `whale-ui-fe684f8`; OpenAI key remains on the computer. New interface rendering, menu choice persistence and selected-voice playback still await user observation. This boot check does not establish audio-time heap headroom or long-term frame rate.
+
+84 host/backend tests passed, vendor host tests ran 83 with 27 documented skips, and the ESP-IDF6.1.1 final board build passed. Whole-task independent review found no Critical/Important issues; the minor source-manifest filename pointer was corrected. New controls and asset provenance are documented in [the companion guide](companion-ui.md).
