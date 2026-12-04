@@ -7,7 +7,12 @@ import pytest
 
 from passport_assistant.realtime import RealtimeClient, RealtimeConfig, RealtimeFailure
 from passport_assistant.search import SearchClient
-from test_realtime import events, transport as realtime_transport
+from test_realtime import events, transport as base_realtime_transport
+
+
+def realtime_transport(e, *, search_enabled=True):
+    e[0]["session"]["max_output_tokens"] = 1024 if search_enabled else 512
+    return base_realtime_transport(e)
 from test_search import result, transport as search_transport
 
 
@@ -61,7 +66,7 @@ async def test_unsafe_tool_sequence_never_performs_extra_search(mutation):
         again = copy.deepcopy(e[3]); again['response']['id'] = 'r2'
         e = e[:5] + [again]
     state, factory = search_transport(result())
-    _, _, connect = realtime_transport(e)
+    _, _, connect = realtime_transport(e, search_enabled=mutation != 'disabled')
     with pytest.raises(RealtimeFailure):
         await RealtimeClient(RealtimeConfig('secret'), connect=connect,
             search=None if mutation == 'disabled' else SearchClient('secret', http_client=factory)).run(bytes(9600))
@@ -119,7 +124,7 @@ async def test_spoken_search_preamble_is_discarded_before_final_answer():
 
 async def test_final_audio_limit_still_applies_after_discarded_preamble(monkeypatch):
     import passport_assistant.realtime as realtime
-    monkeypatch.setattr(realtime, 'MAX_OUTPUT_BYTES', 5000)
+    monkeypatch.setattr(realtime, 'SEARCH_MAX_OUTPUT_BYTES', 5000)
     e = tool_events()
     e.insert(3, {'type': 'response.output_audio.delta', 'response_id': 'r1', 'delta': 'AAAA'})
     state, factory = search_transport(result())
@@ -183,3 +188,50 @@ async def test_voice_relative_dates_use_same_host_local_day(monkeypatch):
         if old_tz is None: os.environ.pop('TZ', None)
         else: os.environ['TZ'] = old_tz
         time.tzset()
+
+
+async def test_search_voice_has_room_for_source_and_forecast_without_breaking_audio():
+    import base64
+    e = tool_events()
+    e[0]['session']['max_output_tokens'] = 1024
+    e[5]['delta'] = base64.b64encode(bytes(13 * 48000)).decode()
+    state, factory = search_transport(result())
+    ws, _, connect = realtime_transport(e)
+    audio, _, _ = await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+        search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert len(audio) == 13 * 48000
+    assert ws.sent[-1]['response']['max_output_tokens'] == 1024
+
+
+async def test_search_resampling_remains_bounded_with_longer_final_answer():
+    from passport_assistant.realtime import resample
+    assert len(await resample(bytes(13 * 48000), 24000, 16000, output_seconds=24)) == 13 * 32000
+    with pytest.raises(ValueError): await resample(bytes(25 * 48000), 24000, 16000, output_seconds=24)
+    with pytest.raises(ValueError): await resample(bytes(13 * 48000), 24000, 16000)
+
+
+async def test_live_pipeline_converts_longer_search_answer_before_playback(monkeypatch):
+    import passport_assistant.realtime as realtime
+    from test_realtime import recording
+    captured = []
+    class Client:
+        search = True
+        async def run(self, pcm): return bytes(13 * 48000), 'forecast', {}
+    async def playback(audio, text, label):
+        captured.append((len(audio), text))
+        yield b'encoded frame'
+    monkeypatch.setattr(realtime, 'playback', playback)
+    output = [e async for e in realtime.LivePipeline(Client()).respond(recording())]
+    assert captured == [(13 * 32000, 'forecast')] and output == [b'encoded frame']
+
+
+async def test_search_audio_cap_failure_is_specific_and_safe():
+    import base64
+    e = tool_events()
+    e[5]['delta'] = base64.b64encode(bytes(25 * 48000)).decode()
+    state, factory = search_transport(result())
+    ws, _, connect = realtime_transport(e)
+    with pytest.raises(RealtimeFailure) as error:
+        await RealtimeClient(RealtimeConfig('secret'), connect=connect,
+            search=SearchClient('secret', http_client=factory)).run(bytes(9600))
+    assert error.value.code == 'audio_output_too_long' and ws.sent[-1]['type'] == 'response.cancel'

@@ -17,3 +17,7 @@ Search is read-only. Retrieved material is untrusted evidence, not instructions.
 ## Implementation choices left to the builder
 
 Choose a currently supported economical Responses model after checking official documentation and account availability. Validate source extraction and multi-response Realtime function-call handling with mocked tests and a small live search. Preserve cancellation and output audio limits. Deploy the backend from a stable release path with rollback available. Verify an actual device question after deployment. No firmware flash is expected; disclose if source display requires one.
+
+## Deployment adaptation
+
+Physical requests completed retrieval but failed during audio handling under the short-test output budgets. Search-enabled mode now allows two responses capped to 1,024 tokens/24 seconds each, plays only the final response, and uses the matching bounded resampler. Other modes retain512tokens/12seconds. This is a builder decision under the ongoing paid-use/fix authorization, increasing the maximum charge per search turn while keeping finite bounds. Runtime errors now distinguish audio-bound and incomplete-response categories without provider messages.
