@@ -1,0 +1,10 @@
+.superpowers/
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+.env
+build/
+managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old

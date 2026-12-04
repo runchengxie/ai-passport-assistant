@@ -1,0 +1,11 @@
+# AI Passport Assistant
+
+[简体中文](README.zh-CN.md)
+
+A personal voice terminal for the FoloToy AI Passport: press a button, send speech to your computer, read and hear the answer. This project is under development. The offline backend and protocol tests are implemented; device and live-model acceptance are tracked separately.
+
+- [Design](docs/superpowers/specs/2026-12-04-voice-terminal.md)
+- [Implementation plan](docs/superpowers/plans/2026-12-04-voice-terminal-plan.md)
+- [Setup](docs/setup.md)
+
+Source code contains no device backups or credentials. Version one provides Q&A, with no external task tools enabled.
