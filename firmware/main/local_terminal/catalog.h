@@ -12,6 +12,19 @@ enum class LocalKey {
     Offline,
     Missing,
     Thinking,
+    Voice,
+    Style,
+    Natural,
+    Bright,
+    Soft,
+    Companion,
+    AiVoice,
+    HintIdle,
+    HintRecord,
+    HintCancel,
+    HintReply,
+    MenuHint,
+    AssetMissing,
     Count
 };
 inline const char* LocalText(LocalKey key, bool zh) {
@@ -25,7 +38,20 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "Back",
                                          "Offline playback test",
                                          "Configure backend first",
-                                         "Thinking... OK cancels"};
+                                         "Thinking... OK cancels",
+                                         "Voice: ",
+                                         "Delivery: ",
+                                         "Natural",
+                                         "Bright",
+                                         "Soft",
+                                         "Your whale companion",
+                                         "AI-generated voice",
+                                         "OK talk / UP-DOWN volume",
+                                         "OK submit / max 60 seconds",
+                                         "OK cancel",
+                                         "OK stop / UP-DOWN volume",
+                                         "UP-DOWN select / OK change",
+                                         "Character unavailable"};
     static constexpr const char* cn[] = {"就绪",
                                          "连接中",
                                          "聆听中",
@@ -36,7 +62,20 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "返回",
                                          "离线语音测试",
                                          "请先配置电脑后端",
-                                         "思考中，按 OK 取消"};
+                                         "思考中，按 OK 取消",
+                                         "音色：",
+                                         "表达：",
+                                         "自然",
+                                         "明亮",
+                                         "轻柔",
+                                         "你的随身鲸鱼助手",
+                                         "AI 生成语音",
+                                         "OK 说话 / 上下调音量",
+                                         "OK 提交 / 最长 60 秒",
+                                         "OK 取消",
+                                         "OK 停止 / 上下调音量",
+                                         "上下选择 / OK 切换",
+                                         "角色资源未加载"};
     auto i = static_cast<size_t>(key);
     if (i >= static_cast<size_t>(LocalKey::Count))
         return "";

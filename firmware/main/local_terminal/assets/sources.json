@@ -1,0 +1,68 @@
+{
+  "repository": "PC2005-cloud/dsh-pet",
+  "source_tree_sha": "33938a355f422525886c3facd883d7179c58ebf4",
+  "reference_repository": "Oliver649453661/deepseek_in_esp32s3",
+  "reference_revision": "0d14e6039c5f1ed497eddd212092ac4ed745799f",
+  "actions": [
+    {
+      "id": "idle",
+      "name": "待机呼吸休闲",
+      "slug": "daiji-huxi-xiuxian",
+      "webm": {
+        "path": "dsh-pet/assets/webm/待机呼吸休闲.webm",
+        "size": 441437,
+        "sha": "fd64a428a2be1d3b4ff6cd7f9867dfe978ba0bbb"
+      },
+      "preview": {
+        "path": "dsh-pet/assets/preview/daiji-huxi-xiuxian.gif",
+        "size": 630669,
+        "sha": "f6fb7cca1bd6e32f80174ce7679fc5ae5554bc2f"
+      }
+    },
+    {
+      "id": "happy",
+      "name": "点击回应-开心跃动",
+      "slug": "dianji-huiying-kaixin-yuedong",
+      "webm": {
+        "path": "dsh-pet/assets/webm/点击回应-开心跃动.webm",
+        "size": 538110,
+        "sha": "fb614abf8d19c650fb5bd4727b2585282733a996"
+      },
+      "preview": {
+        "path": "dsh-pet/assets/preview/dianji-huiying-kaixin-yuedong.gif",
+        "size": 625946,
+        "sha": "e9aa82c702ce97e572d38cc57e884cce5827bb08"
+      }
+    },
+    {
+      "id": "alert",
+      "name": "被吓一跳",
+      "slug": "beixiayitiao-zhamao",
+      "webm": {
+        "path": "dsh-pet/assets/webm/被吓一跳.webm",
+        "size": 282771,
+        "sha": "a7afe71ed72990bbace7026abb1ef69ae7e3706c"
+      },
+      "preview": {
+        "path": "dsh-pet/assets/preview/beixiayitiao-zhamao.gif",
+        "size": 623877,
+        "sha": "42476913b85c13eb1898cdce1f865a6f8db883e3"
+      }
+    },
+    {
+      "id": "cube",
+      "name": "原地专心玩魔方",
+      "slug": "yuandi-zhuanxin-wan-mofang",
+      "webm": {
+        "path": "dsh-pet/assets/webm/原地专心玩魔方.webm",
+        "size": 442948,
+        "sha": "d2730f4c17e8ccb793973929c237b4fb32d8e3fc"
+      },
+      "preview": {
+        "path": "dsh-pet/assets/preview/yuandi-zhuanxin-wan-mofang.gif",
+        "size": 622501,
+        "sha": "9db5d701fd94264a5cbaddd07a76370ecd3eefcf"
+      }
+    }
+  ]
+}

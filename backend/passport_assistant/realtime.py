@@ -12,7 +12,7 @@ from websockets.asyncio.client import connect as websocket_connect
 from websockets.exceptions import InvalidStatus
 
 from .audio import OpusCodec
-from .voices import valid_voice
+from .voices import valid_voice, valid_style
 
 MODEL = 'gpt-realtime-2.1-mini'
 MAX_INPUT_BYTES = 60 * 16000 * 2
@@ -38,6 +38,7 @@ class RealtimeFailure(ValueError):
 class RealtimeConfig:
     api_key: str = field(repr=False)
     voice: str = 'marin'
+    voice_style: str = 'natural'
 
     @classmethod
     def load(cls, path: Path):
@@ -51,7 +52,10 @@ class RealtimeConfig:
         voice = data.get('voice', 'marin')
         if not valid_voice(voice):
             raise ValueError('Unsupported voice')
-        return cls(key, voice)
+        style = data.get('voice_style', 'natural')
+        if not valid_style(style):
+            raise ValueError('Unsupported voice style')
+        return cls(key, voice, style)
 
 
 async def resample(pcm, source, target):
@@ -84,10 +88,12 @@ class RealtimeClient:
         self.config = config
         self.connect = connect
 
-    def for_voice(self, voice):
+    def for_voice(self, voice, style=None):
         if not valid_voice(voice):
             raise ValueError('Unsupported voice')
-        return RealtimeClient(replace(self.config, voice=voice), connect=self.connect)
+        if style is not None and not valid_style(style):
+            raise ValueError('Unsupported voice style')
+        return RealtimeClient(replace(self.config, voice=voice, voice_style=style or self.config.voice_style), connect=self.connect)
 
     async def run(self, pcm):
         return await self._guarded(pcm=pcm)
@@ -139,7 +145,7 @@ class RealtimeClient:
                 await send({'type': 'session.update', 'session': {
                     'type': 'realtime', 'model': MODEL,
                     'output_modalities': ['audio'], 'max_output_tokens': 512,
-                    'instructions': '你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多40个汉字。声音由AI生成。不执行任何外部操作。',
+                    'instructions': '你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多40个汉字。声音由AI生成。不执行任何外部操作。' + {'natural': '', 'bright': '使用轻快、明亮、柔和的成年女性口吻，亲切有活力，语速适中，不刻意夹嗓。', 'soft': '使用温柔、舒缓、清晰的成年女性口吻，语速稍慢。'}[self.config.voice_style],
                     'tools': [],
                     'audio': {
                         'input': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'turn_detection': None},
@@ -155,6 +161,7 @@ class RealtimeClient:
                             or session.get('model') != MODEL
                             or session.get('max_output_tokens') != 512
                             or session.get('output_modalities') != ['audio']
+                            or audio.get('output', {}).get('voice') != self.config.voice
                             or audio.get('input', {}).get('turn_detection', 'missing') is not None
                             or any(audio.get(direction, {}).get('format') != {'type': 'audio/pcm', 'rate': 24000}
                                    for direction in ('input', 'output'))):
@@ -309,7 +316,10 @@ class LivePipeline:
             try:
                 print('Live voice recording submitted. Frames: ' + str(len(session.audio)), flush=True)
                 pcm = await decode_recording(session, max_frames=1000)
-                client = self.client.for_voice(session.voice) if session.voice else self.client
+                if session.voice_style:
+                    client = self.client.for_voice(session.voice or self.client.config.voice, session.voice_style)
+                else:
+                    client = self.client.for_voice(session.voice) if session.voice else self.client
                 audio, text, usage = await client.run(pcm)
                 del pcm
                 audio = await resample(audio, 24000, 16000)

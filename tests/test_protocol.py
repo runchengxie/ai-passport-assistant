@@ -100,3 +100,12 @@ def test_voice_is_allowlisted_per_manual_turn_and_isolated():
     s.abort()
     with pytest.raises(ProtocolError):
         s.accept('{"type":"listen","state":"start","voice":"https://evil.invalid"}')
+
+
+def test_voice_style_and_locale_are_per_turn_and_bounded():
+    s = ready()
+    s.accept('{"type":"listen","state":"start","voice":"shimmer","voice_style":"bright","locale":"zh-CN"}')
+    assert s.voice_style == 'bright' and s.locale == 'zh-CN'
+    s.abort()
+    with pytest.raises(ProtocolError):
+        s.accept('{"type":"listen","state":"start","voice_style":"arbitrary"}')

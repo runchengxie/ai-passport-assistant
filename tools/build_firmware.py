@@ -7,6 +7,7 @@ from pathlib import Path
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--companion-pack", type=Path, required=True)
     a = p.parse_args()
     source = Path(__file__).resolve().parents[1] / "firmware"
     output = a.output.resolve()
@@ -34,6 +35,14 @@ def main():
         cwd=output,
         check=True,
     )
+    from companion_pack import combine_assets
+    asset_file = output / "build/generated_assets.bin"
+    base = asset_file.read_bytes()
+    pack = a.companion_pack.read_bytes()
+    if pack[:8] != b"WHALE01\0":
+        raise ValueError("Invalid companion frame pack")
+    asset_file.with_name("generated_assets-base.bin").write_bytes(base)
+    asset_file.write_bytes(combine_assets(base, pack))
 
 
 if __name__ == "__main__":

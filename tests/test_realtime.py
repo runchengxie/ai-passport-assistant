@@ -405,3 +405,22 @@ async def test_client_voice_selection_is_immutable_and_per_turn():
         s.voice = voice
         [e async for e in pipeline.respond(s)]
     assert client.selected == ['coral', 'shimmer']
+
+
+def test_voice_style_is_bounded_and_key_remains_hidden(tmp_path):
+    p = tmp_path / 'provider.toml'
+    p.write_text('[openai]\napi_key="secret"\nvoice="shimmer"\nvoice_style="bright"\n')
+    c = RealtimeConfig.load(p)
+    assert c.voice_style == 'bright' and 'secret' not in repr(c)
+    p.write_text('[openai]\napi_key="secret"\nvoice_style="arbitrary instructions"\n')
+    with pytest.raises(ValueError):
+        RealtimeConfig.load(p)
+
+
+async def test_unacknowledged_voice_never_uploads_recording():
+    event = updated()
+    event['session']['audio']['output']['voice'] = 'cedar'
+    ws, _, connect = transport([event])
+    with pytest.raises(ValueError):
+        await RealtimeClient(RealtimeConfig('secret'), connect=connect).run(bytes(9600))
+    assert len(ws.sent) == 1 and ws.closed

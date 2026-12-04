@@ -1,7 +1,7 @@
 import json
 import time
 import uuid
-from .voices import valid_voice
+from .voices import valid_voice, valid_style
 
 
 class ProtocolError(ValueError):
@@ -18,6 +18,8 @@ class Session:
         self.audio = []
         self.history = []
         self.voice = None
+        self.voice_style = None
+        self.locale = "en"
         self.started = 0.0
         self.recording_timeout = recording_timeout
 
@@ -83,7 +85,13 @@ class Session:
                 voice = msg.get('voice')
                 if voice is not None and not valid_voice(voice):
                     raise ProtocolError('Unsupported voice')
+                style = msg.get('voice_style')
+                locale = msg.get('locale', 'en')
+                if (style is not None and not valid_style(style)) or locale not in ('en', 'zh-CN'):
+                    raise ProtocolError('Unsupported voice style or locale')
                 self.voice = voice
+                self.voice_style = style
+                self.locale = locale
                 self.audio.clear()
                 self.started = time.monotonic()
                 self.state = "listening"

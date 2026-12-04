@@ -4,3 +4,8 @@ VOICES = ('marin', 'coral', 'shimmer', 'cedar', 'alloy', 'ash', 'ballad', 'echo'
 
 def valid_voice(value):
     return isinstance(value, str) and value in VOICES
+
+STYLES = ('natural', 'bright', 'soft')
+
+def valid_style(value):
+    return isinstance(value, str) and value in STYLES

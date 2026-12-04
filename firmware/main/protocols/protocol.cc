@@ -1,5 +1,9 @@
 #include "protocol.h"
 #include "assets.h"
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+#include "local_terminal/voices.h"
+#include "settings.h"
+#endif
 
 #include <esp_log.h>
 
@@ -89,6 +93,19 @@ void Protocol::SendStartListening(ListeningMode mode) {
     } else {
         message += ",\"mode\":\"manual\"";
     }
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    Settings terminal("terminal");
+    message +=
+        ",\"voice\":\"" +
+        std::string(LocalVoices::ValidOrDefault(terminal.GetString("voice", "marin").c_str())) +
+        "\"";
+    message +=
+        ",\"voice_style\":\"" +
+        std::string(LocalVoices::ValidStyle(terminal.GetString("voice_style", "natural").c_str())) +
+        "\"";
+    message +=
+        ",\"locale\":\"" + std::string(terminal.GetBool("zh", false) ? "zh-CN" : "en") + "\"";
+#endif
     message += "}";
     SendText(message);
 }

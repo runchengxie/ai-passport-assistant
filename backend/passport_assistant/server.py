@@ -35,7 +35,7 @@ def serve(config, provider):
                     {
                         "type": "alert",
                         "status": "Audio error",
-                        "message": request_message(code),
+                        "message": request_message(code, session.locale),
                         "emotion": "sad",
                         "session_id": session.id,
                     }

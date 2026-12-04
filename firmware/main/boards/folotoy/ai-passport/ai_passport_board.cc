@@ -92,7 +92,11 @@ private:
         if (display_->MenuActive()) {
             if (display_->Selection() == 0)
                 display_->ToggleLocale();
-            else if (display_->Selection() == 1) {
+            else if (display_->Selection() == 1)
+                display_->CycleVoice();
+            else if (display_->Selection() == 2)
+                display_->CycleStyle();
+            else if (display_->Selection() == 3) {
                 display_->CloseMenu();
                 EnterWifiConfigMode();
             } else
@@ -272,6 +276,9 @@ private:
 #endif
                              DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y,
                              DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        display_->InitializeCompanion();
+#endif
     }
 
 public:

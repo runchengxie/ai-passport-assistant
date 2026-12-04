@@ -21,7 +21,7 @@ async def generate(args):
         target = args.output / (voice + '.wav')
         if target.exists():
             raise ValueError('Refusing to overwrite an existing audition')
-        audio, _, usage = await RealtimeClient(replace(config, voice=voice)).run_text(
+        audio, _, usage = await RealtimeClient(replace(config, voice=voice, voice_style=args.style)).run_text(
             '请只原样朗读下面这句话，不添加其他内容：' + PHRASE
         )
         fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -33,7 +33,7 @@ async def generate(args):
                 wav.writeframes(audio)
         results.append({'voice': voice, 'seconds': len(audio) / 48000, 'usage': usage})
         print(json.dumps(results[-1]), flush=True)
-    (args.output / 'samples.json').write_text(json.dumps({'phrase': PHRASE, 'samples': results}, ensure_ascii=False, indent=2))
+    (args.output / 'samples.json').write_text(json.dumps({'phrase': PHRASE, 'style': args.style, 'samples': results}, ensure_ascii=False, indent=2))
 
 
 def main():
@@ -41,6 +41,7 @@ def main():
     p.add_argument('--config', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--voices', nargs='+', default=['marin', 'coral', 'shimmer'])
+    p.add_argument('--style', choices=['natural', 'bright', 'soft'], default='natural')
     p.add_argument('--allow-paid', action='store_true')
     args = p.parse_args()
     if not args.allow_paid:
