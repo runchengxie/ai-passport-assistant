@@ -1,1 +1,3 @@
 Firmware adaptation will derive from FoloToy/folo-ai-passport-xiaozhi, revision 3ecff6fe829e33d9e98a6f4bcf8eab1ffa7002ba, under the MIT license. Retain upstream copyright and attribution when importing source and media.
+
+The project-managed network component firmware/vendor/esp-ml307 derives from 78/esp-ml307 v3.7.6, revision bf62ab3daf30965c18cde113e6c93df3cada6363, Apache-2.0. Local WebSocket receive limits are documented in docs/firmware-changes.md.

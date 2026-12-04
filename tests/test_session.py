@@ -55,7 +55,8 @@ async def test_response_timeout_cancels_provider_and_allows_new_recording():
             await ws.send(b"abc")
             await ws.send('{"type":"listen","state":"stop"}')
             event = json.loads(await asyncio.wait_for(ws.recv(), 1))
-            assert event["type"] == "tts" and event["state"] == "stop"
+            assert event["type"] == "alert" and event["message"]
+            assert json.loads(await ws.recv())["state"] == "stop"
             assert provider.cancelled.is_set()
             await ws.send('{"type":"listen","state":"start"}')
             await ws.send(b"abc")
@@ -78,3 +79,54 @@ async def test_disconnect_cancels_inflight_generation():
             await ws.send('{"type":"listen","state":"stop"}')
             await asyncio.wait_for(provider.started.wait(), 1)
         await asyncio.wait_for(provider.cancelled.wait(), 1)
+
+
+async def test_trailing_capture_frame_after_stop_does_not_drop_reply():
+    from passport_assistant.audio import OpusCodec
+    from passport_assistant.pipeline import Pipeline
+    from passport_assistant.providers import MockProvider
+
+    async with serve(Config("127.0.0.1", 0, TOKEN), Pipeline(MockProvider())) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(
+            f"ws://127.0.0.1:{port}/xiaozhi/v1/",
+            additional_headers={"Authorization": f"Bearer {TOKEN}"},
+        ) as ws:
+            await ws.send(json.dumps(HELLO))
+            await ws.recv()
+            with OpusCodec() as codec:
+                packet = codec.encode(bytes(1920))
+            await ws.send('{"type":"listen","state":"start"}')
+            await ws.send(packet)
+            await ws.send('{"type":"listen","state":"stop"}')
+            await ws.send(packet)
+            events = []
+            while True:
+                raw = await asyncio.wait_for(ws.recv(), 1)
+                if isinstance(raw, bytes):
+                    continue
+                event = json.loads(raw)
+                events.append(event)
+                if event.get("state") == "stop":
+                    break
+            assert any(e.get("type") == "stt" for e in events)
+
+
+async def test_stalled_microphone_expires_without_another_audio_packet():
+    async with serve(
+        Config("127.0.0.1", 0, TOKEN, recording_timeout=0.03), None
+    ) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(
+            f"ws://127.0.0.1:{port}/xiaozhi/v1/",
+            additional_headers={"Authorization": f"Bearer {TOKEN}"},
+        ) as ws:
+            await ws.send(json.dumps(HELLO))
+            await ws.recv()
+            await ws.send('{"type":"listen","state":"start"}')
+            event = json.loads(await asyncio.wait_for(ws.recv(), 1))
+            assert event["type"] == "alert" and event["message"]
+            assert json.loads(await ws.recv())["state"] == "stop"
+            await ws.send('{"type":"listen","state":"start"}')
+            await ws.send('{"type":"abort"}')
+            assert json.loads(await ws.recv())["state"] == "stop"

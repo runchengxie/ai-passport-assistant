@@ -104,6 +104,10 @@ private:
             EnterWifiConfigMode();
             return;
         }
+        if (app.LocalResponsePending()) {
+            app.ToggleChatState();
+            return;
+        }
         auto state = app.GetDeviceState();
         if (state == kDeviceStateIdle)
             app.StartListening();
@@ -175,7 +179,8 @@ private:
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
         ok->OnLongPress([this]() {
             Application::GetInstance().Schedule([this]() {
-                if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle)
+                if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
+                    !Application::GetInstance().LocalResponsePending())
                     display_->OpenMenu();
             });
         });

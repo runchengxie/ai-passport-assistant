@@ -1,4 +1,7 @@
 #include "websocket_protocol.h"
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+#include "local_terminal/server_policy.h"
+#endif
 #include "application.h"
 #include "board.h"
 #include "settings.h"
@@ -85,6 +88,10 @@ bool WebsocketProtocol::OpenAudioChannel() {
         version_ = version;
     }
 
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    version_ = 1;
+    hello_valid_ = false;
+#endif
     error_occurred_ = false;
 
     auto network = Board::GetInstance().GetNetwork();
@@ -105,7 +112,18 @@ bool WebsocketProtocol::OpenAudioChannel() {
     websocket_->SetHeader("Device-Id", SystemInfo::GetMacAddress().c_str());
     websocket_->SetHeader("Client-Id", Board::GetInstance().GetUuid().c_str());
 
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    websocket_->SetReceiveBufferSize(2048);
+    websocket_->SetMaxMessageSize(4096);
+#endif
     websocket_->OnData([this](const char* data, size_t len, bool binary) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        if ((binary && (len == 0 || len > 1275 || !hello_valid_.load())) ||
+            (!binary && len > 4096)) {
+            SetError(Lang::Strings::SERVER_ERROR);
+            return;
+        }
+#endif
         if (binary) {
             if (on_incoming_audio_ != nullptr) {
                 if (version_ == 2) {
@@ -183,7 +201,7 @@ bool WebsocketProtocol::OpenAudioChannel() {
     EventBits_t bits =
         xEventGroupWaitBits(event_group_handle_, WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT, pdTRUE,
                             pdFALSE, pdMS_TO_TICKS(10000));
-    if (!(bits & WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT)) {
+    if (!(bits & WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT) || error_occurred_) {
         ESP_LOGE(TAG, "Failed to receive server hello");
         SetError(Lang::Strings::SERVER_TIMEOUT);
         return false;
@@ -228,11 +246,27 @@ std::string WebsocketProtocol::GetHelloMessage() {
 
 void WebsocketProtocol::ParseServerHello(const cJSON* root) {
     auto transport = cJSON_GetObjectItem(root, "transport");
-    if (transport == nullptr || strcmp(transport->valuestring, "websocket") != 0) {
-        ESP_LOGE(TAG, "Unsupported transport: %s", transport->valuestring);
+    if (!cJSON_IsString(transport) || strcmp(transport->valuestring, "websocket") != 0) {
+        ESP_LOGE(TAG, "Unsupported server transport");
+        SetError(Lang::Strings::SERVER_ERROR);
         return;
     }
 
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    auto params = cJSON_GetObjectItem(root, "audio_params");
+    auto format = cJSON_GetObjectItem(params, "format");
+    auto rate = cJSON_GetObjectItem(params, "sample_rate");
+    auto channels = cJSON_GetObjectItem(params, "channels");
+    auto duration = cJSON_GetObjectItem(params, "frame_duration");
+    if (!cJSON_IsString(format) || !cJSON_IsNumber(rate) || !cJSON_IsNumber(channels) ||
+        !cJSON_IsNumber(duration) ||
+        !ValidServerAudio(transport->valuestring, format->valuestring, rate->valueint,
+                          channels->valueint, duration->valueint)) {
+        SetError(Lang::Strings::SERVER_ERROR);
+        return;
+    }
+    hello_valid_ = true;
+#endif
     auto session_id = cJSON_GetObjectItem(root, "session_id");
     if (cJSON_IsString(session_id)) {
         session_id_ = session_id->valuestring;

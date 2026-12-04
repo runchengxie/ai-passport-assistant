@@ -1,4 +1,9 @@
 #include "application.h"
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+#include "local_terminal/catalog.h"
+#include "local_terminal/server_policy.h"
+#include "settings.h"
+#endif
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "audio_codec.h"
@@ -187,6 +192,10 @@ void Application::Run() {
         auto bits = xEventGroupWaitBits(event_group_, ALL_EVENTS, pdTRUE, pdFALSE, portMAX_DELAY);
 
         if (bits & MAIN_EVENT_ERROR) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+            local_turn_.Cancel();
+            audio_service_.ResetDecoder();
+#endif
             if (GetDeviceState() == kDeviceStateNotifying) {
                 StopNotification();
             }
@@ -238,6 +247,10 @@ void Application::Run() {
 
         if (bits & MAIN_EVENT_SEND_AUDIO) {
             while (auto packet = audio_service_.PopPacketFromSendQueue()) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+                if (!local_turn_.AllowCapture(GetDeviceState() == kDeviceStateListening))
+                    continue;
+#endif
                 if (protocol_ && !protocol_->SendAudio(std::move(packet))) {
                     // Drop the remaining packets. Leaving them in the queue would
                     // stall the Opus codec task (it waits for queue space), which in
@@ -397,6 +410,10 @@ void Application::CheckAssetsVersion() {
         return;
     }
 
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    assets.Apply();
+    return;
+#endif
     Settings settings("assets", true);
     // Check if there is a new assets need to be downloaded
     std::string download_url = settings.GetString("download_url");
@@ -567,6 +584,16 @@ void Application::InitializeProtocol() {
     });
 
     protocol_->OnIncomingAudio([this](std::unique_ptr<AudioStreamPacket> packet) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        if (!local_turn_.CanPlay())
+            return;
+        auto queued = std::make_shared<std::unique_ptr<AudioStreamPacket>>(std::move(packet));
+        Schedule([this, queued]() {
+            if (local_turn_.CanPlay() && GetDeviceState() == kDeviceStateSpeaking)
+                audio_service_.PushPacketToDecodeQueue(std::move(*queued));
+        });
+        return;
+#endif
         if (GetDeviceState() == kDeviceStateSpeaking) {
             audio_service_.PushPacketToDecodeQueue(std::move(packet));
         }
@@ -583,9 +610,15 @@ void Application::InitializeProtocol() {
     });
 
     protocol_->OnAudioChannelClosed([this, &board]() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        local_turn_.Cancel();
+#endif
         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
         Schedule([this]() {
             auto display = Board::GetInstance().GetDisplay();
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+            audio_service_.ResetDecoder();
+#endif
             display->SetChatMessage("system", "");
             SetDeviceState(kDeviceStateIdle);
         });
@@ -598,6 +631,10 @@ void Application::InitializeProtocol() {
             ESP_LOGW(TAG, "Incoming JSON message has no type");
             return;
         }
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        if (!AllowLocalMessage(type->valuestring))
+            return;
+#endif
         if (strcmp(type->valuestring, "notify") == 0) {
             auto audio_url = cJSON_GetObjectItem(root, "audio_url");
             if (!cJSON_IsString(audio_url) || audio_url->valuestring[0] == '\0') {
@@ -637,12 +674,23 @@ void Application::InitializeProtocol() {
                 return;
             }
             if (strcmp(state->valuestring, "start") == 0) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+                if (!local_turn_.Pending())
+                    return;
+                local_turn_.BeginReply();
+#endif
                 Schedule([this]() {
                     aborted_ = false;
                     SetDeviceState(kDeviceStateSpeaking);
                 });
             } else if (strcmp(state->valuestring, "stop") == 0) {
                 Schedule([this]() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+                    local_turn_.Cancel();
+                    SetDeviceState(kDeviceStateIdle);
+                    if (last_error_message_.empty())
+                        Board::GetInstance().GetDisplay()->SetStatus(Lang::Strings::STANDBY);
+#else
                     if (GetDeviceState() == kDeviceStateSpeaking) {
                         if (listening_mode_ == kListeningModeManualStop) {
                             SetDeviceState(kDeviceStateIdle);
@@ -650,6 +698,7 @@ void Application::InitializeProtocol() {
                             SetDeviceState(kDeviceStateListening);
                         }
                     }
+#endif
                 });
             } else if (strcmp(state->valuestring, "sentence_start") == 0) {
                 auto text = cJSON_GetObjectItem(root, "text");
@@ -719,8 +768,21 @@ void Application::InitializeProtocol() {
             auto message = cJSON_GetObjectItem(root, "message");
             auto emotion = cJSON_GetObjectItem(root, "emotion");
             if (cJSON_IsString(status) && cJSON_IsString(message) && cJSON_IsString(emotion)) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+                Schedule([this, status_text = std::string(status->valuestring),
+                          message_text = std::string(message->valuestring),
+                          emotion_text = std::string(emotion->valuestring)]() {
+                    local_turn_.Cancel();
+                    audio_service_.ResetDecoder();
+                    last_error_message_ = message_text;
+                    SetDeviceState(kDeviceStateIdle);
+                    Alert(status_text.c_str(), message_text.c_str(), emotion_text.c_str(),
+                          Lang::Sounds::OGG_VIBRATION);
+                });
+#else
                 Alert(status->valuestring, message->valuestring, emotion->valuestring,
                       Lang::Sounds::OGG_VIBRATION);
+#endif
             } else {
                 ESP_LOGW(TAG, "Alert command requires status, message and emotion");
             }
@@ -800,6 +862,15 @@ void Application::StartListening() { xEventGroupSetBits(event_group_, MAIN_EVENT
 void Application::StopListening() { xEventGroupSetBits(event_group_, MAIN_EVENT_STOP_LISTENING); }
 
 void Application::HandleToggleChatEvent() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    if (local_turn_.Cancelling())
+        return;
+    if (local_turn_.Pending()) {
+        AbortSpeaking(kAbortReasonNone);
+        SetDeviceState(kDeviceStateIdle);
+        return;
+    }
+#endif
     auto state = GetDeviceState();
 
     if (state == kDeviceStateNotifying) {
@@ -864,6 +935,11 @@ void Application::ContinueOpenAudioChannel(ListeningMode mode) {
 }
 
 void Application::HandleStartListeningEvent() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    if (!local_turn_.CanRecord())
+        return;
+    DismissAlert();
+#endif
     auto state = GetDeviceState();
 
     if (state == kDeviceStateNotifying) {
@@ -909,6 +985,15 @@ void Application::HandleStopListeningEvent() {
         SetDeviceState(kDeviceStateWifiConfiguring);
         return;
     } else if (state == kDeviceStateListening) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        audio_service_.EnableVoiceProcessing(false);
+        // Drain only already captured frames before committing the turn.
+        while (auto packet = audio_service_.PopPacketFromSendQueue()) {
+            if (protocol_)
+                protocol_->SendAudio(std::move(packet));
+        }
+        local_turn_.Submit();
+#endif
         if (protocol_) {
             protocol_->SendStopListening();
         }
@@ -1033,7 +1118,14 @@ void Application::HandleStateChangedEvent() {
             // queues STATE_CHANGED after Alert(), and the idle handler would
             // otherwise wipe the status, emotion, and chat message.
             if (last_error_message_.empty()) {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+                display->SetStatus(
+                    local_turn_.Pending()
+                        ? LocalText(LocalKey::Thinking, Settings("terminal").GetBool("zh", false))
+                        : Lang::Strings::STANDBY);
+#else
                 display->SetStatus(Lang::Strings::STANDBY);
+#endif
                 display->ClearChatMessages();  // Clear messages first
                 display->SetEmotion(
                     "neutral");  // Then set emotion (wechat mode checks child count)
@@ -1197,6 +1289,11 @@ void Application::Schedule(std::function<void()>&& callback) {
 void Application::AbortSpeaking(AbortReason reason) {
     ESP_LOGI(TAG, "Abort speaking");
     aborted_ = true;
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    local_turn_.RequestCancel();
+    audio_service_.ResetDecoder();
+    SetDeviceState(kDeviceStateIdle);
+#endif
     if (protocol_) {
         protocol_->SendAbortSpeaking(reason);
     }

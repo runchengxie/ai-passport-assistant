@@ -11,12 +11,13 @@ AUDIO = {"format": "opus", "sample_rate": 16000, "channels": 1, "frame_duration"
 
 
 class Session:
-    def __init__(self):
+    def __init__(self, recording_timeout=60):
         self.id = uuid.uuid4().hex
         self.state = "new"
         self.audio = []
         self.history = []
         self.started = 0.0
+        self.recording_timeout = recording_timeout
 
     def abort(self):
         self.audio.clear()
@@ -24,9 +25,16 @@ class Session:
 
     def accept(self, raw):
         if isinstance(raw, bytes):
-            if self.state != "listening" or not 0 < len(raw) <= 1275:
+            if not 0 < len(raw) <= 1275:
+                raise ProtocolError("Invalid audio size")
+            if self.state == "processing":
+                return []  # bounded tail from the encoder after listen.stop
+            if self.state != "listening":
                 raise ProtocolError("Unexpected or oversized audio packet")
-            if len(self.audio) >= 1000 or time.monotonic() - self.started > 60:
+            if (
+                len(self.audio) >= 1000
+                or time.monotonic() - self.started > self.recording_timeout
+            ):
                 raise ProtocolError("Recording limit reached")
             self.audio.append(raw)
             return []
@@ -75,6 +83,9 @@ class Session:
                 self.state = "listening"
                 return []
             if state == "stop" and self.state == "listening":
+                if time.monotonic() - self.started > self.recording_timeout:
+                    self.abort()
+                    raise ProtocolError("Recording expired")
                 self.state = "processing"
                 return [{"type": "_respond"}]
         raise ProtocolError("Invalid message or session state")

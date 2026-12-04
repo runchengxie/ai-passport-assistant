@@ -76,3 +76,14 @@ def test_sessions_are_isolated():
     a.accept('{"type":"listen","state":"start"}')
     a.accept(b"abc")
     assert not b.audio and a.id != b.id
+
+
+def test_stop_after_recording_deadline_is_rejected(monkeypatch):
+    s = ready()
+    s.accept('{"type":"listen","state":"start"}')
+    s.accept(b"abc")
+    monkeypatch.setattr(
+        "passport_assistant.session.time.monotonic", lambda: s.started + 61
+    )
+    with pytest.raises(ProtocolError):
+        s.accept('{"type":"listen","state":"stop"}')

@@ -10,6 +10,7 @@ class Config:
     port: int
     token: str = field(repr=False)
     response_timeout: float = 90
+    recording_timeout: float = 60
     tls_cert: str | None = None
     tls_key: str | None = None
 
@@ -25,6 +26,8 @@ class Config:
         ipaddress.ip_address(self.host)
         if not 0 <= self.port <= 65535 or not 0 < self.response_timeout <= 180:
             raise ValueError("Invalid port or response timeout")
+        if not 0 < self.recording_timeout <= 60:
+            raise ValueError("Invalid recording timeout")
         if bool(self.tls_cert) != bool(self.tls_key):
             raise ValueError("TLS requires both certificate and key")
 

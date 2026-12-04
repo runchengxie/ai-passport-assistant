@@ -1,4 +1,5 @@
 import asyncio
+import time
 import json
 import hmac
 import ssl
@@ -24,8 +25,24 @@ def serve(config, provider):
             return connection.respond(HTTPStatus.NOT_FOUND, "Not found\n")
 
     async def handle(ws):
-        session = Session()
+        session = Session(config.recording_timeout)
         pending = None
+
+        async def failure():
+            await ws.send(
+                json.dumps(
+                    {
+                        "type": "alert",
+                        "status": "Audio error",
+                        "message": "The audio request ended. Press OK to try again.",
+                        "emotion": "sad",
+                        "session_id": session.id,
+                    }
+                )
+            )
+            await ws.send(
+                json.dumps({"type": "tts", "state": "stop", "session_id": session.id})
+            )
 
         async def respond():
             try:
@@ -43,11 +60,7 @@ def serve(config, provider):
                 pass
             except Exception:
                 try:
-                    await ws.send(
-                        json.dumps(
-                            {"type": "tts", "state": "stop", "session_id": session.id}
-                        )
-                    )
+                    await failure()
                 except ConnectionClosed:
                     pass
             finally:
@@ -61,7 +74,21 @@ def serve(config, provider):
                 pending = None
 
         try:
-            async for raw in ws:
+            while True:
+                timeout = (
+                    max(
+                        0, session.started + config.recording_timeout - time.monotonic()
+                    )
+                    if session.state == "listening"
+                    else None
+                )
+                try:
+                    async with asyncio.timeout(timeout):
+                        raw = await ws.recv()
+                except TimeoutError:
+                    session.abort()
+                    await failure()
+                    continue
                 # Cancel before session state is mutated by a new request.
                 try:
                     events = session.accept(raw)
