@@ -2,6 +2,7 @@
 
 CATALOGS = {
     'en': {
+        'no_speech': 'No speech detected. Press OK to try again.',
         'request_failed': 'The audio request ended. Press OK to try again.',
         'recording_too_long': 'Recording is too long. Finish within 60 seconds and press OK to submit.',
         'recording_too_short': 'No recording received. Press OK, speak, then press OK again.',
@@ -9,6 +10,7 @@ CATALOGS = {
         'recording_timeout': 'Recording timed out. Press OK to start again; submit within 60 seconds.',
     },
     'zh-CN': {
+        'no_speech': '没有检测到说话，请按 OK 重试。',
         'request_failed': '语音请求已结束，请按 OK 重试。',
         'recording_too_long': '录音过长，请在 60 秒内说完并按 OK 提交。',
         'recording_too_short': '没有收到录音，请按 OK 后说话，再按 OK 提交。',

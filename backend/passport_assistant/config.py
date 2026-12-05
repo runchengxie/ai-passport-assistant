@@ -13,8 +13,19 @@ class Config:
     recording_timeout: float = 60
     tls_cert: str | None = None
     tls_key: str | None = None
+    auto_submit_enabled: bool = False
+    diagnostics_enabled: bool = False
+    endpoint_rms: int = 450
+    endpoint_min_speech_ms: int = 300
+    endpoint_silence_ms: int = 900
+    endpoint_no_speech_ms: int = 8000
 
     def __post_init__(self):
+        from .endpointing import EndpointConfig
+        if type(self.auto_submit_enabled) is not bool or type(self.diagnostics_enabled) is not bool:
+            raise ValueError("Feature flags must be booleans")
+        EndpointConfig(self.endpoint_rms, self.endpoint_min_speech_ms,
+                       self.endpoint_silence_ms, self.endpoint_no_speech_ms)
         if (
             not self.token
             or len(self.token) < 24
