@@ -4,7 +4,7 @@
 
 面向 **FoloToy AI Passport** 的 DeepSeek 鲸鱼娘主题语音伙伴。设备负责唤醒、录音、播放和角色动画，电脑后端负责对话模型与语音服务。支持按键交互，以及需两端开启的“唤醒 → 说话 → 自动提交 → 回答”。
 
-当前后端提供离线测试、OpenAI 语音问答、自选 GPT-Live 音色、按需搜索和可选会话／备忘功能；项目名表示角色主题，模型仍由服务配置选择。实机已通过基础画面、按键和唤醒后自动提交的模拟回复验证；真实模型、准确率、续航与长时间稳定性应分别验收。另见[硬件记录](docs/hardware-validation.md)和[项目命名兼容说明](docs/project-identity.zh-CN.md)。
+当前后端提供离线测试、OpenAI 语音问答、自选 GPT-Live 音色、按需搜索和可选会话／备忘功能；项目名表示角色主题，模型仍由服务配置选择。实机已通过基础画面、按键和唤醒后自动提交的模拟回复验证；真实模型、准确率、续航与长时间稳定性应分别验收。另见[语音体验验证记录](docs/voice-experience.zh-CN.md)、[硬件记录](docs/hardware-validation.md)和[项目命名兼容说明](docs/project-identity.zh-CN.md)。
 
 ## 开始使用
 

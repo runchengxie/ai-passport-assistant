@@ -4,7 +4,7 @@
 
 A DeepSeek-maid-themed whale voice companion for the **FoloToy AI Passport**. The badge handles wake detection, recording, playback and character animation; a computer runs the conversation and speech services. Use buttons or opt into wake → speak → automatic submission → reply on both device and backend.
 
-The backend provides offline tests, OpenAI voice Q&A, a selected GPT-Live voice, on-demand search and optional conversation/notes. The project name identifies the character theme; model selection remains configurable. Basic display, button and wake-triggered automatic mock replies passed physical checks. Live-model operation, recognition accuracy, battery life and endurance require separate evidence. See [hardware records](docs/hardware-validation.md) and [project naming compatibility](docs/project-identity.md).
+The backend provides offline tests, OpenAI voice Q&A, a selected GPT-Live voice, on-demand search and optional conversation/notes. The project name identifies the character theme; model selection remains configurable. Basic display, button and wake-triggered automatic mock replies passed physical checks. Live-model operation, recognition accuracy, battery life and endurance require separate evidence. See [voice-experience validation](docs/voice-experience.md), [hardware records](docs/hardware-validation.md) and [project naming compatibility](docs/project-identity.md).
 
 ## Get started
 
