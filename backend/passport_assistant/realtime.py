@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 import json
@@ -32,7 +33,7 @@ class RealtimeFailure(ValueError):
         self.code = code if code in SAFE_SERVICE_CODES or code in {
             'timeout', 'connection_failed', 'protocol_error', 'service_rejected',
             'recording_too_long', 'recording_too_short', 'invalid_opus', 'audio_conversion_failed',
-            'audio_output_too_long', 'response_incomplete',
+            'audio_output_too_long', 'response_incomplete', 'live_close_incomplete', 'live_speech_missing',
         } or (code.startswith('http_') and code[5:].isdigit() and 400 <= int(code[5:]) <= 599) else 'request_failed'
         super().__init__(self.code)
 
@@ -106,6 +107,10 @@ class RealtimeClient:
     async def run(self, pcm):
         return await self._guarded(pcm=pcm)
 
+    async def answer(self, pcm):
+        _, text, usage = await self._guarded(pcm=pcm, text_only=True)
+        return text, usage
+
     async def run_text(self, text):
         if not isinstance(text, str) or not 1 <= len(text.strip()) <= 200:
             raise ValueError('Audition text must contain 1 to 200 characters')
@@ -129,7 +134,8 @@ class RealtimeClient:
         except Exception:
             raise RealtimeFailure('protocol_error') from None
 
-    async def _run(self, pcm=None, input_text=None):
+    async def _run(self, pcm=None, input_text=None, text_only=False):
+        modalities = ['text'] if text_only else ['audio']
         if input_text is None and (pcm is None or not 4800 <= len(pcm) <= 60 * 24000 * 2 or len(pcm) % 2):
             raise ValueError('Realtime recording must be 0.1 to 60 seconds')
         # A context manager, deliberately not the reconnecting async iterator.
@@ -164,12 +170,12 @@ class RealtimeClient:
                 answer_limit = 25 if self.search else 40
                 await send({'type': 'session.update', 'session': {
                     'type': 'realtime', 'model': MODEL,
-                    'output_modalities': ['audio'], 'max_output_tokens': self.token_limit,
+                    'output_modalities': modalities, 'max_output_tokens': self.token_limit,
                     'instructions': f'你是随身语音助手。请用中文直接回答用户的问题，只说一句简短的话，最多{answer_limit}个汉字。声音由AI生成。不执行除只读搜索以外的外部操作。' + search_instructions + {'natural': '', 'bright': '使用轻快、明亮、柔和的成年女性口吻，亲切有活力，语速适中，不刻意夹嗓。', 'soft': '使用温柔、舒缓、清晰的成年女性口吻，语速稍慢。'}[self.config.voice_style],
                     'tools': [SEARCH_TOOL] if self.search else [],
                     'audio': {
                         'input': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'turn_detection': None},
-                        'output': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'voice': self.config.voice},
+                        **({} if text_only else {'output': {'format': {'type': 'audio/pcm', 'rate': 24000}, 'voice': self.config.voice}}),
                     },
                 }})
                 for _ in range(32):
@@ -180,11 +186,11 @@ class RealtimeClient:
                         if (session.get('type') != 'realtime'
                             or session.get('model') != MODEL
                             or session.get('max_output_tokens') != self.token_limit
-                            or session.get('output_modalities') != ['audio']
-                            or audio.get('output', {}).get('voice') != self.config.voice
+                            or session.get('output_modalities') != modalities
+                            or (not text_only and audio.get('output', {}).get('voice') != self.config.voice)
                             or audio.get('input', {}).get('turn_detection', 'missing') is not None
                             or any(audio.get(direction, {}).get('format') != {'type': 'audio/pcm', 'rate': 24000}
-                                   for direction in ('input', 'output'))):
+                                   for direction in (('input',) if text_only else ('input', 'output')))):
                             raise ValueError('Realtime limits were not acknowledged')
                         break
                 else:
@@ -207,7 +213,7 @@ class RealtimeClient:
                 else:
                     raise ValueError('Realtime input was not acknowledged')
                 await send({'type': 'response.create', 'response': {
-                    'output_modalities': ['audio'], 'max_output_tokens': self.token_limit,
+                    'output_modalities': modalities, 'max_output_tokens': self.token_limit,
                 }})
                 output = bytearray()
                 text = ''
@@ -223,16 +229,20 @@ class RealtimeClient:
                             or event['response']['id'] in completed_ids):
                             raise ValueError('Unexpected Realtime response')
                         response_id = event['response']['id']
-                    elif kind in ('response.output_audio.delta', 'response.output_audio_transcript.delta'):
+                    elif kind in ('response.output_audio.delta', 'response.output_audio_transcript.delta', 'response.output_text.delta'):
                         if not response_id or event.get('response_id') != response_id:
                             raise ValueError('Unexpected Realtime response stream')
                         if kind == 'response.output_audio.delta':
+                            if text_only:
+                                raise ValueError('Unexpected audio in text mode')
                             chunk = base64.b64decode(event.get('delta', ''), validate=True)
                             if len(output) + len(chunk) > (SEARCH_MAX_OUTPUT_BYTES if self.search else MAX_OUTPUT_BYTES):
                                 await send({'type': 'response.cancel'})
                                 raise ValueError('Realtime audio duration limit reached')
                             output.extend(chunk)
                         else:
+                            if kind != ('response.output_text.delta' if text_only else 'response.output_audio_transcript.delta'):
+                                raise ValueError('Unexpected text stream')
                             text += event.get('delta', '')
                             if len(text) > 1000:
                                 raise ValueError('Realtime text limit reached')
@@ -279,11 +289,11 @@ class RealtimeClient:
                             completed_ids.add(response_id)
                             response_id = None
                             await send({'type': 'response.create', 'response': {
-                                'output_modalities': ['audio'], 'max_output_tokens': self.token_limit,
+                                'output_modalities': modalities, 'max_output_tokens': self.token_limit,
                                 'tool_choice': 'none',
                             }})
                             continue
-                        if not output or len(output) % 2:
+                        if (not text.strip() if text_only else (not output or len(output) % 2)):
                             raise ValueError('Realtime response has no complete audio')
                         return bytes(output), text, usage
                 raise ValueError('Realtime event limit reached')
@@ -370,8 +380,9 @@ class OneShotPipeline:
 class LivePipeline:
     """User-authorized repeated Q&A; no background requests or automatic retries."""
 
-    def __init__(self, client):
+    def __init__(self, client, speaker=None):
         self.client = client
+        self.speaker = speaker
         self.lock = asyncio.Lock()
 
     async def respond(self, session):
@@ -385,6 +396,14 @@ class LivePipeline:
                     client = self.client.for_voice(session.voice or self.client.config.voice, session.voice_style)
                 else:
                     client = self.client.for_voice(session.voice) if session.voice else self.client
+                if self.speaker:
+                    text, usage = await client.answer(pcm)
+                    del pcm
+                    print('Live text response completed. Token totals: ' + json.dumps(usage), flush=True)
+                    async with aclosing(self.speaker.respond(text)) as stream:
+                        async for event in stream:
+                            yield event
+                    return
                 audio, text, usage = await client.run(pcm)
                 del pcm
                 if getattr(client, 'search', None):
