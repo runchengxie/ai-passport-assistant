@@ -2,6 +2,10 @@
 #define AUDIO_SERVICE_H
 
 #include <atomic>
+#include "sdkconfig.h"
+#if CONFIG_LOCAL_VOICE_TERMINAL
+#include "local_terminal/capture_boundary.h"
+#endif
 #include <chrono>
 #include <condition_variable>
 #include <memory>
@@ -203,6 +207,9 @@ private:
     bool device_aec_enabled_ = true;
 #else
     bool device_aec_enabled_ = false;
+#endif
+#if CONFIG_LOCAL_VOICE_TERMINAL
+    CaptureBoundary capture_boundary_;
 #endif
     std::atomic<bool> service_stopped_{true};
     std::atomic<bool> audio_input_need_warmup_{false};

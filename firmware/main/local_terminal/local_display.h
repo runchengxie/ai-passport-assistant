@@ -79,6 +79,13 @@ public:
         InitializeCompanion();
     }
     bool MenuActive() const { return menu_; }
+#if CONFIG_USE_ESP_WAKE_WORD
+    static constexpr int kMenuItems = 6;
+    static constexpr int kWifiSelection = 4;
+#else
+    static constexpr int kMenuItems = 5;
+    static constexpr int kWifiSelection = 3;
+#endif
     void SetTheme(Theme* theme) override {
         SpiLcdDisplay::SetTheme(theme);
         if (scene_) {
@@ -150,7 +157,7 @@ public:
         Render();
     }
     void MoveMenu(int d) {
-        selection_ = (selection_ + d + 5) % 5;
+        selection_ = (selection_ + d + kMenuItems) % kMenuItems;
         Render();
     }
     int Selection() const { return selection_; }
@@ -195,9 +202,12 @@ public:
             settings.GetString("voice", LocalVoices::kDefaultVoice).c_str());
         const auto style = settings.GetString("voice_style", LocalVoices::kDefaultStyle);
         const LocalKey keys[] = {LocalKey::Language, LocalKey::Voice, LocalKey::Style,
-                                 LocalKey::Wifi, LocalKey::Back};
+#if CONFIG_USE_ESP_WAKE_WORD
+                                 LocalKey::Wake,
+#endif
+                                 LocalKey::Wifi,     LocalKey::Back};
         std::string text;
-        for (int i = 0; i < 5; ++i) {
+        for (int i = 0; i < kMenuItems; ++i) {
             text += selection_ == i ? "> " : "  ";
             text += LocalText(keys[i], zh_);
             if (i == 1)
@@ -207,6 +217,11 @@ public:
                                   : style == "soft" ? LocalKey::Soft
                                                     : LocalKey::Natural,
                                   zh_);
+#if CONFIG_USE_ESP_WAKE_WORD
+            if (i == 3)
+                text +=
+                    LocalText(settings.GetBool("wake", false) ? LocalKey::On : LocalKey::Off, zh_);
+#endif
             text += '\n';
         }
         SpiLcdDisplay::SetChatMessage("system", text.c_str());

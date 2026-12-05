@@ -28,6 +28,41 @@
                 "CONFIG_USE_SERVER_AEC=n",
                 "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y"
             ]
+        },
+        {
+            "name": "ai-passport-local-diagnostics",
+            "sdkconfig_append": [
+                "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y",
+                "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y",
+                "CONFIG_LV_USE_QRCODE=n",
+                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/passport-local-8m.csv\"",
+                "CONFIG_LOCAL_VOICE_TERMINAL=y",
+                "CONFIG_USE_AFE=n",
+                "CONFIG_USE_AUDIO_PROCESSOR=n",
+                "CONFIG_USE_DEVICE_AEC=n",
+                "CONFIG_USE_SERVER_AEC=n",
+                "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y",
+                "CONFIG_LOCAL_PERFORMANCE_MONITOR=y",
+                "CONFIG_USE_ESP_WAKE_WORD=n"
+            ]
+        },
+        {
+            "name": "ai-passport-local-wakenet",
+            "sdkconfig_append": [
+                "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y",
+                "CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y",
+                "CONFIG_LV_USE_QRCODE=n",
+                "CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"partitions/passport-local-8m.csv\"",
+                "CONFIG_LOCAL_VOICE_TERMINAL=y",
+                "CONFIG_USE_AFE=n",
+                "CONFIG_USE_AUDIO_PROCESSOR=n",
+                "CONFIG_USE_DEVICE_AEC=n",
+                "CONFIG_USE_SERVER_AEC=n",
+                "CONFIG_USE_MULTILINE_CHAT_MESSAGE=y",
+                "CONFIG_LOCAL_PERFORMANCE_MONITOR=y",
+                "CONFIG_USE_ESP_WAKE_WORD=y",
+                "CONFIG_SR_WN_WN9S_NIHAOXIAOZHI=y"
+            ]
         }
     ]
 }

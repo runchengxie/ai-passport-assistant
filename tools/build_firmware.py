@@ -8,6 +8,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--companion-pack", type=Path, required=True)
+    p.add_argument(
+        "--variant",
+        choices=("ai-passport-local", "ai-passport-local-diagnostics", "ai-passport-local-wakenet"),
+        default="ai-passport-local",
+        help="Stable button-only firmware or an opt-in diagnostic experiment",
+    )
     a = p.parse_args()
     source = Path(__file__).resolve().parents[1] / "firmware"
     output = a.output.resolve()
@@ -28,7 +34,7 @@ def main():
             str(output / "scripts/build.py"),
             "folotoy/ai-passport",
             "--name",
-            "ai-passport-local",
+            a.variant,
             "--language",
             "en-US",
         ],

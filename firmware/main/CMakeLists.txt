@@ -302,6 +302,10 @@ if(CONFIG_BOARD_TYPE_ESP32_P4_FUNCTION_EV_BOARD)
         sdmmc
     )
 endif()
+if(CONFIG_LOCAL_PERFORMANCE_MONITOR)
+    list(APPEND SOURCES "local_terminal/performance_monitor.cc")
+endif()
+
 if(CONFIG_LOCAL_VOICE_TERMINAL)
     list(APPEND SOURCES "local_terminal/config_server.cc")
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_http_server)
