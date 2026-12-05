@@ -20,6 +20,8 @@ A tagged `listen.stop` with `automatic:true` acknowledges the server's audio bou
 
 ## Power controls
 
+Settings use static pages with at most four items. Up/down changes the selected item and turns pages when needed; the menu never scrolls automatically. Conversation subtitles retain their existing behavior.
+
 Standalone settings offer voice wake off/on and screen idle Never/30/60/120 seconds. Screen timeout defaults to Never. On timeout, backlight goes dark and animation decoding pauses; a button or valid wake restores the screen without clearing the displayed answer. Wi-Fi and wake detection remain active as configured, so this is not deep sleep. Brightness changes are temporary and do not overwrite the saved preference.
 
 `wake_mode` migrates the existing `wake` boolean. A charging-only policy is available to boards that explicitly support charge-state observation. The current AI Passport CW2017 driver has no reliable charge status or charge GPIO, so this board skips charging-only mode. Unknown charge state never enables that mode; battery voltage is not used to guess it.
@@ -68,4 +70,4 @@ Build snapshots, hashes, configuration, component/file size reports, test logs, 
 
 ## Hardware acceptance still pending
 
-No serial badge was available for this task. Retain baseline and wake-on logs for idle/capture/wait/playback/reconnect, 60-second capture, repeated wake/cancel cycles, largest free heap block, task stacks, false wakes and current draw. Record distances, background noise and sample counts. Test screen restoration, backend loss, no-speech and automatic/manual races. Rehearse restore only with the original device and independently verified backup; a matching file digest is not a restore rehearsal.
+PR #12 was originally validated without a serial badge. During later device bring-up, the full 8 MiB backup and written segments were verified, NVS/CardID readbacks matched before boot, and the user confirmed the display, button capture/playback and WakeNet-triggered mock reply worked. This is basic physical acceptance, not measured recognition accuracy or endurance. Retain baseline and wake-on logs for idle/capture/wait/playback/reconnect, 60-second capture, repeated wake/cancel cycles, largest free heap block, task stacks, false wakes and current draw. Record distances, background noise and sample counts. Test screen restoration, backend loss, no-speech and automatic/manual races. Rehearse restore only with the original device and independently verified backup; a matching file digest is not a restore rehearsal.

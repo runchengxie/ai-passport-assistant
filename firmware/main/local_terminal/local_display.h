@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstring>
 #include "assets/lang_config.h"
 #include "catalog.h"
@@ -29,7 +30,8 @@ class LocalDisplay : public SpiLcdDisplay {
         lv_obj_set_style_border_width(bottom_bar_, 1, 0);
         lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(0xcfdfed), 0);
         lv_obj_set_size(chat_message_label_, 206, menu_ ? 148 : 54);
-        lv_label_set_long_mode(chat_message_label_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(chat_message_label_,
+                               menu_ ? LV_LABEL_LONG_CLIP : LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_align(chat_message_label_, LV_ALIGN_TOP_LEFT, 0, 0);
         lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_style_text_color(chat_message_label_, lv_color_hex(0x294461), 0);
@@ -227,7 +229,10 @@ public:
 #endif
                                  LocalKey::Wifi,     LocalKey::Back};
         std::string text;
-        for (int i = 0; i < kMenuItems; ++i) {
+        // Static pages keep the selected setting visible without timed scrolling.
+        constexpr int kPageRows = 4;
+        const int first = selection_ / kPageRows * kPageRows;
+        for (int i = first; i < std::min(first + kPageRows, kMenuItems); ++i) {
             text += selection_ == i ? "> " : "  ";
             text += LocalText(keys[i], zh_);
             if (i == 1)
