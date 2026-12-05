@@ -27,3 +27,5 @@ Baseline31f59dc; task worktree feature/resilience-efficiency. Existing paid prov
 - Cancelled-provider exception alert regression also observed RED then GREEN, covering the existing processing-state guard. Historical report windows are explicitly distinguished.
 
 - Physical follow-up: owner confirmed30-second blanking and button restore. Reported inability to stop Listening; integration paused. Logs show automatic submit/cancellation and later remote alert. A display regression reproduces the definite stale-title defect: SetStatus(ERROR) retained Listening phase, allowing its clock to overwrite the error title. Map ERROR before scene update, test RED→GREEN. Button-specific reproduction remains pending, so do not claim the report fully resolved yet.
+
+- Clarification: owner confirmed single short OK exits Listening; two real replies completed in first-image logs, and screen blank/restore passed. No speculative button timing change. Final source68a0165 passed301 tests and both target builds; final app2,350,192 bytes, assetsunchanged. Final image and stable-backend deployment acceptance will be retained in external task manifests.
