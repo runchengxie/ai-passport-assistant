@@ -10,9 +10,11 @@
 #include "catalog.h"
 #include "display.h"
 #include "endpoint.h"
+#include "power_policy.h"
 #include "settings.h"
 #include "system_info.h"
 #include "text_glyph_payload.h"
+#include "turn_protocol.h"
 #include "wake_policy.h"
 #include "websocket_protocol.h"
 
@@ -55,6 +57,8 @@ Application::~Application() {
 bool Application::SetDeviceState(DeviceState state) { return state_machine_.TransitionTo(state); }
 
 void Application::Initialize() {
+    last_interaction_ = esp_timer_get_time();
+    trace_boot_ = esp_random();
     SetDeviceState(kDeviceStateStarting);
     state_machine_.AddStateChangeListener(
         [this](DeviceState, DeviceState) { xEventGroupSetBits(events_, kState); });
@@ -65,8 +69,23 @@ void Application::Initialize() {
     callbacks.on_send_queue_available = [this]() { xEventGroupSetBits(events_, kSend); };
     callbacks.on_wake_word_detected = [this](const std::string&) {
         const uint64_t token = armed_wake_token_.load();
-        if (token)
-            Schedule([this, token]() { HandleWake(token); });
+        if (token) {
+            const auto timestamp = esp_timer_get_time();
+            Schedule([this, token, timestamp]() {
+                wake_detected_ = timestamp;
+                HandleWake(token);
+                wake_detected_ = 0;
+            });
+        }
+    };
+    callbacks.on_playback_progress = [this](uint32_t id, uint32_t) {
+        if (first_write_id_.exchange(id) == id)
+            return;
+        const auto timestamp = esp_timer_get_time();
+        Schedule([this, id, timestamp]() {
+            if (id == request_id_ && (turn_.CanPlay() || turn_.phase() == TurnPhase::Draining))
+                Trace("audio_write", timestamp);  // Before driver write, not acoustic output.
+        });
     };
     callbacks.on_playback_drained = [this]() { xEventGroupSetBits(events_, kDrained); };
     audio_service_.SetCallbacks(callbacks);
@@ -167,19 +186,20 @@ void Application::ToggleChatState() {
     Dispatch([this]() { HandleToggle(); });
 }
 void Application::AbortSpeaking(AbortReason) {
-    Dispatch([this]() { CancelTurn(); });
+    Dispatch([this]() { CancelCurrentTurn(); });
 }
 
 void Application::HandleToggle() {
     if (turn_.phase() == TurnPhase::Recording)
         SubmitCapture();
     else if (LocalResponsePending())
-        CancelTurn();
+        CancelCurrentTurn();
     else
         StartCapture();
 }
 
 void Application::StartCapture() {
+    NotifyInteraction();
     if (!turn_.CanStart() || connecting_worker_.load() || menu_active_ ||
         !audio_service_.IsPlaybackIdle())
         return;
@@ -198,14 +218,28 @@ void Application::StartCapture() {
     audio_service_.EnableWakeWordDetection(false);
     audio_service_.ReleaseWakeWordResources();
     audio_service_.ResetCapture();
+    // Request IDs never wrap on a live connection.
+    if (++request_id_ == 0) {
+        CancelTurn();
+        request_id_ = 1;
+    }
+    automatic_stop_ = false;
+    endpoint_requested_ = false;
     const bool opened = protocol_ && protocol_->IsAudioChannelOpened();
     auto token = turn_.Start(opened);
     if (opened) {
+        Trace("request_start");
+        if (wake_detected_)
+            Trace("wake_detected", wake_detected_);
         StartAudio();
         return;
     }
     ++connection_;
+    Trace("request_start");
+    if (wake_detected_)
+        Trace("wake_detected", wake_detected_);
     protocol_ = std::make_shared<WebsocketProtocol>();
+    protocol_->SetTraceBoot(trace_boot_);
     ConfigureProtocol(connection_);
     protocol_->Start();
     SetDeviceState(kDeviceStateConnecting);
@@ -255,7 +289,13 @@ void Application::StartAudio() {
         Fail(Lang::Strings::SERVER_ERROR);
         return;
     }
+    Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
     audio_service_.ResetCapture();
+    first_audio_ = true;
+    protocol_->SetRequestId(request_id_);
+    endpoint_requested_ =
+        protocol_->SupportsEndpointing() && Settings("terminal").GetBool("auto_stop", false);
+    Trace("record_start");
     protocol_->SendStartListening(kListeningModeManualStop);
     audio_service_.EnableVoiceProcessing(true);
     turn_started_ = esp_timer_get_time();
@@ -266,14 +306,17 @@ void Application::StartAudio() {
 }
 
 void Application::SubmitCapture() {
+    NotifyInteraction();
     if (!turn_.Submit())
         return;
+    Trace("record_stop");
     audio_service_.EnableVoiceProcessing(false);
     DrainCapture();
 }
 
 void Application::DrainCapture() {
     while (auto packet = audio_service_.PopPacketFromSendQueue()) {
+        packet->request_id = request_id_;
         if (turn_.CanUpload() && protocol_ && !protocol_->SendAudio(std::move(packet))) {
             Fail(Lang::Strings::SERVER_ERROR);
             return;
@@ -281,12 +324,87 @@ void Application::DrainCapture() {
     }
     if (turn_.phase() == TurnPhase::Submitting && audio_service_.IsCaptureIdle() &&
         turn_.Commit()) {
-        if (protocol_)
+        Trace("upload_done");
+        if (protocol_ && !automatic_stop_)
             protocol_->SendStopListening();
         SetDeviceState(kDeviceStateIdle);
         Board::GetInstance().GetDisplay()->SetStatus(
             LocalText(LocalKey::Thinking, Settings("terminal").GetBool("zh", false)));
         turn_started_ = esp_timer_get_time();
+    }
+}
+
+void Application::Trace(const char* event, int64_t timestamp) {
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    ESP_LOGI("PassportTrace", "boot=%lu link=%llu rid=%lu event=%s t_us=%lld",
+             static_cast<unsigned long>(trace_boot_), static_cast<unsigned long long>(connection_),
+             static_cast<unsigned long>(request_id_), event,
+             static_cast<long long>(timestamp ? timestamp : esp_timer_get_time()));
+#else
+    (void)event;
+    (void)timestamp;
+#endif
+}
+
+bool Application::MatchesReply(uint64_t connection, uint32_t request) {
+    if (connection != connection_)
+        return false;
+    if (!protocol_ || !protocol_->SupportsTurnIds())
+        return true;
+    if (!request || request > request_id_) {
+        Fail(Lang::Strings::SERVER_ERROR);
+        return false;
+    }
+    return request == request_id_;
+}
+
+void Application::CancelCurrentTurn() {
+    NotifyInteraction();
+    if (turn_.phase() == TurnPhase::Cancelling)
+        return;
+    if (!protocol_ || !protocol_->SupportsTurnIds() || !protocol_->IsAudioChannelOpened() ||
+        !turn_.RequestCancel()) {
+        CancelTurn();
+        return;
+    }
+    armed_wake_token_ = 0;
+    audio_service_.EnableWakeWordDetection(false);
+    audio_service_.EnableVoiceProcessing(false);
+    audio_service_.ResetCapture();
+    audio_service_.ResetDecoder();
+    turn_started_ = esp_timer_get_time();
+    Trace("cancel_sent");
+    protocol_->SendAbortSpeaking(kAbortReasonNone);
+    SetDeviceState(kDeviceStateIdle);
+    Board::GetInstance().GetDisplay()->SetStatus(
+        LocalText(LocalKey::Cancelling, Settings("terminal").GetBool("zh", false)));
+}
+
+void Application::HandleCancelAcknowledged() {
+    if (!turn_.CancelAcknowledged())
+        return;
+    Trace("cancel_done");
+    Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+    Board::GetInstance().GetDisplay()->SetStatus(Lang::Strings::STANDBY);
+}
+
+void Application::HandleAutomaticStop() {
+    if (!endpoint_requested_ ||
+        (turn_.phase() != TurnPhase::Recording && turn_.phase() != TurnPhase::Submitting))
+        return;
+    turn_.Submit();
+    automatic_stop_ = true;
+    Trace("record_stop");
+    audio_service_.EnableVoiceProcessing(false);
+    // The server has already committed its endpoint. Discard local trailing
+    // frames so a queued reply start cannot overtake an asynchronous encoder.
+    audio_service_.ResetCapture();
+    if (turn_.Commit()) {
+        SetDeviceState(kDeviceStateIdle);
+        Board::GetInstance().GetDisplay()->SetStatus(
+            LocalText(LocalKey::Thinking, Settings("terminal").GetBool("zh", false)));
+        turn_started_ = esp_timer_get_time();
+        Trace("upload_done");
     }
 }
 
@@ -330,8 +448,14 @@ void Application::ConfigureProtocol(uint64_t connection) {
         auto owned = std::make_shared<std::unique_ptr<AudioStreamPacket>>(std::move(packet));
         const size_t bytes = (*owned)->payload.size() + 128;
         ScheduleSized(bytes, [this, connection, owned]() {
-            if (connection == connection_ && turn_.CanPlay() &&
-                !audio_service_.PushPacketToDecodeQueue(std::move(*owned)))
+            if (!MatchesReply(connection, (*owned)->request_id) || !turn_.CanPlay())
+                return;
+            if (first_audio_) {
+                first_audio_ = false;
+                Trace("audio_received");
+            }
+            (*owned)->playback_id = request_id_;
+            if (!audio_service_.PushPacketToDecodeQueue(std::move(*owned)))
                 Fail(Lang::Strings::SERVER_ERROR);
         });
     });
@@ -345,27 +469,46 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
     auto type = cJSON_GetObjectItem(root, "type");
     if (!cJSON_IsString(type))
         return;
+    auto id = cJSON_GetObjectItem(root, "request_id");
+    const uint32_t request = cJSON_IsNumber(id) && TurnAudio::ValidId(id->valuedouble)
+                                 ? static_cast<uint32_t>(id->valuedouble)
+                                 : 0;
     const bool tts = std::strcmp(type->valuestring, "tts") == 0;
     if (tts) {
         auto state = cJSON_GetObjectItem(root, "state");
         if (!cJSON_IsString(state))
             return;
         if (std::strcmp(state->valuestring, "start") == 0) {
-            Schedule([this, connection]() {
-                if (connection == connection_)
+            Schedule([this, connection, request]() {
+                if (MatchesReply(connection, request))
                     HandleReplyStart();
             });
             return;
         }
         if (std::strcmp(state->valuestring, "stop") == 0) {
-            Schedule([this, connection]() {
-                if (connection == connection_)
+            const bool cancelled = cJSON_IsTrue(cJSON_GetObjectItem(root, "cancelled"));
+            Schedule([this, connection, request, cancelled]() {
+                if (!MatchesReply(connection, request))
+                    return;
+                if (cancelled)
+                    HandleCancelAcknowledged();
+                else
                     HandleReplyEnd();
             });
             return;
         }
         if (std::strcmp(state->valuestring, "sentence_start") != 0)
             return;
+    }
+    if (std::strcmp(type->valuestring, "listen") == 0) {
+        auto state = cJSON_GetObjectItem(root, "state");
+        if (cJSON_IsString(state) && std::strcmp(state->valuestring, "stop") == 0 &&
+            cJSON_IsTrue(cJSON_GetObjectItem(root, "automatic")))
+            Schedule([this, connection, request]() {
+                if (MatchesReply(connection, request))
+                    HandleAutomaticStop();
+            });
+        return;
     }
     if (tts || std::strcmp(type->valuestring, "stt") == 0) {
         auto text = cJSON_GetObjectItem(root, "text");
@@ -381,9 +524,9 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
         size_t bytes = message.size() + glyphs.size() * sizeof(TextGlyph) + 128;
         for (const auto& glyph : glyphs)
             bytes += glyph.bitmap.size();
-        ScheduleSized(bytes, [this, connection, tts, message = std::move(message),
+        ScheduleSized(bytes, [this, connection, request, tts, message = std::move(message),
                               glyphs = std::move(glyphs), bpp]() {
-            if (connection != connection_ ||
+            if (!MatchesReply(connection, request) ||
                 (tts ? !turn_.CanPlay()
                      : !(turn_.phase() == TurnPhase::Pending || turn_.CanPlay())))
                 return;
@@ -397,8 +540,9 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
             std::string value(emotion->valuestring,
                               std::min<size_t>(64, std::strlen(emotion->valuestring)));
             const size_t bytes = value.size() + 128;
-            ScheduleSized(bytes, [this, connection, value = std::move(value)]() {
-                if (connection == connection_ && !turn_.CanStart())
+            ScheduleSized(bytes, [this, connection, request, value = std::move(value)]() {
+                if (MatchesReply(connection, request) && !turn_.CanStart() &&
+                    turn_.phase() != TurnPhase::Cancelling)
                     Board::GetInstance().GetDisplay()->SetEmotion(value.c_str());
             });
         }
@@ -408,8 +552,9 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
             std::string value(message->valuestring,
                               std::min<size_t>(512, std::strlen(message->valuestring)));
             const size_t bytes = value.size() + 128;
-            ScheduleSized(bytes, [this, connection, value = std::move(value)]() {
-                if (connection == connection_)
+            ScheduleSized(bytes, [this, connection, request, value = std::move(value)]() {
+                if (MatchesReply(connection, request) && !turn_.CanStart() &&
+                    turn_.phase() != TurnPhase::Cancelling)
                     Fail(value);
             });
         }
@@ -419,6 +564,7 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
 void Application::HandleReplyStart() {
     if (!turn_.BeginReply())
         return;
+    Trace("reply_start");
     audio_service_.ResetDecoder();
     SetDeviceState(kDeviceStateSpeaking);
     Board::GetInstance().GetDisplay()->SetStatus(Lang::Strings::SPEAKING);
@@ -431,6 +577,8 @@ void Application::HandleReplyEnd() {
 
 void Application::PlaybackDrained() {
     if (audio_service_.IsPlaybackIdle() && turn_.Drained()) {
+        Trace("reply_done");
+        NotifyInteraction();
         SetDeviceState(kDeviceStateIdle);
         Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
         Board::GetInstance().GetDisplay()->SetStatus(Lang::Strings::STANDBY);
@@ -462,8 +610,12 @@ void Application::StateChanged() {
 }
 
 void Application::Tick() {
+    UpdatePower();
     Board::GetInstance().GetDisplay()->UpdateStatusBar();
-    if (turn_.phase() == TurnPhase::Recording && esp_timer_get_time() - turn_started_ >= 60000000)
+    if (turn_.phase() == TurnPhase::Cancelling && esp_timer_get_time() - turn_started_ >= 3000000)
+        CancelTurn();  // No confirmed server cancellation: reconnect before accepting a new turn.
+    else if (turn_.phase() == TurnPhase::Recording &&
+             esp_timer_get_time() - turn_started_ >= 60000000)
         Fail(LocalText(LocalKey::RecordLimit, Settings("terminal").GetBool("zh", false)));
     else if (turn_.phase() == TurnPhase::Pending &&
              esp_timer_get_time() - turn_started_ >= 120000000)
@@ -479,7 +631,9 @@ bool Application::CanUseLocalWake() {
         !audio_service_.IsPlaybackIdle() || !audio_service_.IsCaptureIdle())
         return false;
     Settings terminal("terminal"), websocket("websocket");
-    return CanArmLocalWake({terminal.GetBool("wake", false), network_ready_,
+    const auto mode =
+        ReadWakeMode(terminal.GetInt("wake_mode", -1), terminal.GetBool("wake", false));
+    return CanArmLocalWake({WakeAllowed(mode, charging_known_, charging_), network_ready_,
                             ValidLocalEndpoint(websocket.GetString("url")) &&
                                 websocket.GetString("token").size() >= 24,
                             true, true, true, true, true});
@@ -514,6 +668,7 @@ void Application::UpdateWake() {
 }
 
 void Application::SetLocalMenuActive(bool active) {
+    NotifyInteraction();
     menu_active_ = active;
     UpdateWake();
 }
@@ -522,10 +677,59 @@ void Application::ToggleLocalWake() {
 #if CONFIG_USE_ESP_WAKE_WORD
     {
         Settings settings("terminal", true);
-        settings.SetBool("wake", !settings.GetBool("wake", false));
+        auto mode = NextWakeMode(
+            ReadWakeMode(settings.GetInt("wake_mode", -1), settings.GetBool("wake", false)),
+            Board::GetInstance().SupportsChargingStatus());
+        settings.SetInt("wake_mode", static_cast<int>(mode));
+        settings.SetBool("wake", mode == WakeMode::Always);
     }
     UpdateWake();
 #endif
+}
+
+void Application::ToggleAutoStop() {
+    Settings settings("terminal", true);
+    settings.SetBool("auto_stop", !settings.GetBool("auto_stop", false));
+}
+
+void Application::CycleScreenTimeout() {
+    Settings settings("terminal", true);
+    settings.SetInt("screen_idle", NextScreenTimeout(settings.GetInt("screen_idle", 0)));
+}
+
+void Application::NotifyInteraction() {
+    last_interaction_ = esp_timer_get_time();
+    if (!dimmed_)
+        return;
+    dimmed_ = false;
+    auto& board = Board::GetInstance();
+    if (auto* backlight = board.GetBacklight())
+        backlight->SetBrightness(saved_brightness_, false);
+    board.GetDisplay()->SetPowerSaveMode(false);
+}
+
+void Application::UpdatePower() {
+    auto& board = Board::GetInstance();
+    int battery = 0;
+    bool discharging = false;
+    charging_known_ =
+        board.SupportsChargingStatus() && board.GetBatteryLevel(battery, charging_, discharging);
+    const bool eligible = turn_.CanStart() && !connecting_worker_.load() && !menu_active_ &&
+                          error_.empty() && GetDeviceState() == kDeviceStateIdle &&
+                          audio_service_.IsPlaybackIdle();
+    if (!eligible) {
+        NotifyInteraction();
+        return;
+    }
+    if (!dimmed_ && ShouldDim(Settings("terminal").GetInt("screen_idle", 0),
+                              (esp_timer_get_time() - last_interaction_) / 1000, eligible)) {
+        if (auto* backlight = board.GetBacklight()) {
+            saved_brightness_ = backlight->brightness();
+            backlight->SetBrightness(0, false);
+        }
+        dimmed_ = true;
+        board.GetDisplay()->SetPowerSaveMode(true);
+    }
 }
 
 void Application::Alert(const char* status, const char* message, const char* emotion,

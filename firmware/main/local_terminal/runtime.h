@@ -37,6 +37,9 @@ public:
     void AbortSpeaking(AbortReason reason);
     void SetLocalMenuActive(bool active);
     void ToggleLocalWake();
+    void ToggleAutoStop();
+    void CycleScreenTimeout();
+    void NotifyInteraction();
     bool LocalResponsePending() const { return !turn_.CanStart() || connecting_worker_.load(); }
     bool IsVoiceDetected() const { return audio_service_.IsVoiceDetected(); }
     AudioService& GetAudioService() { return audio_service_; }
@@ -60,10 +63,16 @@ private:
     std::shared_ptr<Protocol> protocol_;
     uint64_t connection_ = 0;
     uint32_t next_wake_token_ = 0;
+    uint32_t request_id_ = 0, trace_boot_ = 0;
+    bool automatic_stop_ = false, endpoint_requested_ = false, first_audio_ = true;
+    std::atomic<uint32_t> first_write_id_{0};
     std::atomic<uint32_t> armed_wake_token_{0};
     std::atomic<bool> connecting_worker_{false};
     bool network_ready_ = false, menu_active_ = false;
-    int64_t turn_started_ = 0;
+    int64_t turn_started_ = 0, last_interaction_ = 0, wake_detected_ = 0;
+    bool dimmed_ = false, charging_known_ = false, charging_ = false;
+    uint8_t saved_brightness_ = 100;
+    void UpdatePower();
     std::string error_;
     std::mutex work_mutex_;
     struct WorkItem {
@@ -81,6 +90,11 @@ private:
     void SubmitCapture();
     void DrainCapture();
     void CancelTurn();
+    void CancelCurrentTurn();
+    void HandleCancelAcknowledged();
+    void HandleAutomaticStop();
+    bool MatchesReply(uint64_t connection, uint32_t request);
+    void Trace(const char* event, int64_t timestamp = 0);
     void FinishConnection(uint64_t connection, uint64_t turn, bool opened);
     void ConfigureProtocol(uint64_t connection);
     void QueueJson(uint64_t connection, const cJSON* root);

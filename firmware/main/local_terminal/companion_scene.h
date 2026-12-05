@@ -91,9 +91,12 @@ public:
         Tick();
     }
     void Visible(bool visible) {
-        if (visible)
+        if (visible) {
             lv_obj_remove_flag(root_, LV_OBJ_FLAG_HIDDEN);
-        else
+            lv_timer_resume(timer_);
+        } else {
             lv_obj_add_flag(root_, LV_OBJ_FLAG_HIDDEN);
+            lv_timer_pause(timer_);
+        }
     }
 };

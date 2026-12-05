@@ -30,6 +30,11 @@ enum class LocalKey {
     Wake,
     On,
     Off,
+    AutoStop,
+    ScreenIdle,
+    Never,
+    Charging,
+    Cancelling,
     Count
 };
 inline const char* LocalText(LocalKey key, bool zh) {
@@ -61,7 +66,12 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "Recording limit reached; press OK to retry",
                                          "Voice wake: ",
                                          "On",
-                                         "Off"};
+                                         "Off",
+                                         "Auto submit: ",
+                                         "Screen idle: ",
+                                         "Never",
+                                         "Charging only",
+                                         "Cancelling..."};
     static constexpr const char* cn[] = {"就绪",
                                          "连接中",
                                          "聆听中",
@@ -90,7 +100,12 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "录音已达时限，按 OK 重试",
                                          "语音唤醒：",
                                          "开",
-                                         "关"};
+                                         "关",
+                                         "自动提交：",
+                                         "待机熄屏：",
+                                         "从不",
+                                         "仅充电时",
+                                         "取消中…"};
     auto i = static_cast<size_t>(key);
     if (i >= static_cast<size_t>(LocalKey::Count))
         return "";

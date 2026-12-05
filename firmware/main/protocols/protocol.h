@@ -14,6 +14,7 @@ struct AudioStreamPacket {
     uint32_t playback_id = 0;
     uint32_t media_position_ms = 0;
     std::vector<uint8_t> payload;
+    uint32_t request_id = 0;
 };
 
 struct BinaryProtocol2 {
@@ -56,6 +57,10 @@ public:
     void OnConnected(std::function<void()> callback);
     void OnDisconnected(std::function<void()> callback);
 
+    virtual bool SupportsTurnIds() const { return false; }
+    virtual bool SupportsEndpointing() const { return false; }
+    void SetRequestId(uint32_t id) { request_id_ = id; }
+    void SetTraceBoot(uint32_t boot) { trace_boot_ = boot; }
     virtual bool Start() = 0;
     virtual bool OpenAudioChannel() = 0;
     virtual void CloseAudioChannel(bool send_goodbye = true) = 0;
@@ -76,6 +81,8 @@ protected:
     std::function<void()> on_connected_;
     std::function<void()> on_disconnected_;
 
+    uint32_t request_id_ = 0, trace_boot_ = 0;
+    std::string TurnFields() const;
     int server_sample_rate_ = 24000;
     int server_frame_duration_ = 60;
     bool error_occurred_ = false;

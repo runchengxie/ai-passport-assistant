@@ -47,6 +47,8 @@ class Session:
         return {**event, 'request_id': self.request_id} if self.turn_ids else event
 
     def _submit(self, automatic=False):
+        if automatic:
+            self.mark_stage('submit_received')
         self._close_endpoint()
         self.state = 'processing'
         events = [self.tagged({'type':'listen','state':'stop','automatic':True})] if automatic else []
@@ -163,6 +165,10 @@ class Session:
                 if time.monotonic() - self.started > self.recording_timeout:
                     self.abort()
                     raise ProtocolError('Recording expired')
+                if self.endpoint and not self.endpoint.has_speech:
+                    self.mark_stage('no_speech')
+                    self.abort()
+                    return [self.tagged({'type':'_no_speech'})]
                 self.mark_stage('submit_received')
                 return self._submit()
             if self.turn_ids and state == 'stop' and self.state in ('processing','idle'):

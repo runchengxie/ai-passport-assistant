@@ -88,3 +88,42 @@ async def test_silence_never_invokes_provider_and_manual_auto_stop_race_is_singl
                 if msg['type']=='tts' and msg['state']=='stop':break
             assert sum(e['type']=='listen' and e.get('automatic',False) for e in events)==1
             assert provider.calls==1
+
+
+def test_manual_stop_of_endpoint_silence_never_submits_provider():
+    s=Session(endpointing=EndpointConfig())
+    s.accept(json.dumps(hello_ids()))
+    s.accept('{"type":"listen","state":"start","request_id":1,"endpointing":"energy-v1"}')
+    with OpusCodec() as codec:
+        for _ in range(10):s.accept(encode_audio(1,codec.encode(pcm())))
+    events=s.accept('{"type":"listen","state":"stop","request_id":1}')
+    assert [event['type'] for event in events]==['_no_speech']
+    assert s.state=='idle'
+
+
+async def test_manual_silence_stop_keeps_server_usable_without_provider_call():
+    import asyncio
+    from websockets.asyncio.client import connect
+    from passport_assistant.server import serve
+    class Provider:
+        calls=0
+        async def respond(self,session):
+            self.calls+=1
+            yield {'type':'tts','state':'stop'}
+    provider=Provider()
+    async with serve(Config('127.0.0.1',0,TOKEN,auto_submit_enabled=True),provider) as server:
+        port=server.sockets[0].getsockname()[1]
+        async with connect(f'ws://127.0.0.1:{port}/xiaozhi/v1/',additional_headers={'Authorization':f'Bearer {TOKEN}'}) as ws:
+            await ws.send(json.dumps(hello_ids()));await ws.recv()
+            await ws.send('{"type":"listen","state":"start","request_id":1,"endpointing":"energy-v1"}')
+            with OpusCodec() as codec:
+                await ws.send(encode_audio(1,codec.encode(pcm())))
+            await ws.send('{"type":"listen","state":"stop","request_id":1}')
+            assert json.loads(await asyncio.wait_for(ws.recv(),2))['type']=='alert'
+            assert json.loads(await ws.recv())['state']=='stop'
+            assert provider.calls==0
+            await ws.send('{"type":"listen","state":"start","request_id":2}')
+            await ws.send(encode_audio(2,b'mock'))
+            await ws.send('{"type":"listen","state":"stop","request_id":2}')
+            assert json.loads(await asyncio.wait_for(ws.recv(),2))['request_id']==2
+            assert provider.calls==1

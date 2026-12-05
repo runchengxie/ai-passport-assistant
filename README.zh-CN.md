@@ -25,3 +25,5 @@
 [B1 基础拆分与可选 WakeNet 实验](docs/wakenet-analysis.zh-CN.md)
 
 [独立 B1 固件与紧凑资源布局](docs/standalone-firmware.zh-CN.md)
+
+[请求隔离、性能诊断与可选自动提交](docs/voice-experience.zh-CN.md)
