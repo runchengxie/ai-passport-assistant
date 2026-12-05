@@ -138,3 +138,32 @@ def test_english_commands_preserve_payload_case(tmp_path,command):
     assert pipe.command('List '+('memories' if kind=='memory' else 'notes'),Session()) is not None
     assert pipe.command('Clear '+('memories' if kind=='memory' else 'notes'),Session()) is not None
     assert not store.list(kind)
+
+
+def test_traditional_commands_preserve_original_note_text(tmp_path):
+    from passport_assistant.session import Session
+    store=NoteStore(tmp_path);pipe=CompanionPipeline(None,None,None,store);session=Session()
+    result=pipe.command('幫我記一下，測試備忘。',session)
+    assert result is not None
+    row=store.list('note')[0]
+    assert row['text']=='測試備忘'
+    assert pipe.command('查看備忘',session) is not None
+    assert pipe.command('刪除記錄'+str(row['id']),session) is not None
+    assert not store.list('note')
+    assert pipe.command('記住，我喜歡藍色',session) is not None
+    assert pipe.command('查看記憶',session) is not None
+    assert store.list('memory')[0]['text']=='我喜歡藍色'
+    assert pipe.command('清空記憶',session) is not None
+    assert not store.list('memory')
+    session.history=[{'role':'user','content':'hello'}]
+    assert pipe.command('開始新對話',session) is not None and not session.history
+
+
+async def test_traditional_asr_routes_to_local_notes_without_reasoning(tmp_path):
+    brain=Brain();store=NoteStore(tmp_path);asr=ASR('幫我記一下，測試備忘')
+    pipe=CompanionPipeline(brain,Speaker(),asr,store)
+    await collect(pipe,recording())
+    asr.text='查看備忘'
+    output=await collect(pipe,recording())
+    assert not brain.calls
+    assert '測試備忘' in output[-1]['text']

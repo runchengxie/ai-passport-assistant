@@ -110,7 +110,10 @@ class CompanionPipeline:
 
     def command(self, text, session):
         normalized = text.strip().rstrip('。.!！?？').strip()
-        folded = normalized.casefold()
+        # ASR may alternate simplified/traditional script. Normalize command tokens
+        # one character at a time, retaining original payload spans for storage.
+        command_text = normalized.translate(str.maketrans('幫記備錄開對話刪憶條個', '帮记备录开对话删忆条个'))
+        folded = command_text.casefold()
         locale = session.locale
         if folded in ('开始新对话', '新对话', 'new conversation'):
             session.history.clear()
@@ -120,15 +123,15 @@ class CompanionPipeline:
                 self.store.clear(kind)
                 session.history.clear()
                 return message('cleared', locale)
-        match = re.fullmatch(r'(?:删除记录|delete record)\s*([1-9][0-9]{0,8})', normalized, re.IGNORECASE)
+        match = re.fullmatch(r'(?:删除记录|delete record)\s*([1-9][0-9]{0,8})', command_text, re.IGNORECASE)
         if match:
             session.history.clear()
             return message('deleted' if self.store.delete(int(match[1])) else 'missing', locale)
         for pattern, kind in ((r'(?:记住[：:,，\s]*|remember[：:,，\s]+)(.+)', 'memory'),
                               (r'(?:(?:帮我记一下|记一条备忘|记个备忘)[：:,，\s]*|take a note[：:,，\s]+)(.+)', 'note')):
-            match = re.fullmatch(pattern, normalized, re.DOTALL | re.IGNORECASE)
+            match = re.fullmatch(pattern, command_text, re.DOTALL | re.IGNORECASE)
             if match:
-                return message('saved', locale, id=self.store.add(kind, match[1]))
+                return message('saved', locale, id=self.store.add(kind, normalized[match.start(1):match.end(1)]))
         for words, kind in ((('查看记忆', 'list memories'), 'memory'), (('查看备忘', '查看备忘录', 'list notes'), 'note')):
             if folded in words:
                 rows = self.store.list(kind)
