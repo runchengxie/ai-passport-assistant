@@ -124,6 +124,9 @@ public:
         } else if (std::strcmp(status, Lang::Strings::LISTENING) == 0) {
             text = LocalText(LocalKey::Listening, zh_);
             phase_ = CompanionPhase::Listening;
+        } else if (std::strcmp(status, Lang::Strings::ERROR) == 0) {
+            text = LocalText(LocalKey::Error, zh_);
+            phase_ = CompanionPhase::Error;
         } else if (std::strcmp(status, Lang::Strings::SPEAKING) == 0) {
             text = LocalText(LocalKey::Speaking, zh_);
             phase_ = CompanionPhase::Speaking;

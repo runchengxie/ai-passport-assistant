@@ -58,3 +58,12 @@ The working model remains `wn9s_nihaoxiaozhi`. Rechecking [official WakeNet docu
 ## Remaining physical checks
 
 Validate at least20 wake/record/automatic-reply/rearm cycles, playback interruption followed by another turn, 60-second manual recording, Wi-Fi loss/recovery and a multi-hour powered soak. Check the exact source/artifact manifest, heap floor/largest block, queue faults and audible/display behavior. Host1000-cycle success does not complete these checks. New installed-image and live-service validation is recorded separately from these exploration results.
+
+
+## Build and installation record
+
+Reviewed firmware source `1113f10`: 300 host regressions passed, vendor83 run/27 skipped passed. The WakeNet ESP32-C3 image is 2,350,112 bytes, 1,440 more than the preceding scheduling-fix image. Static DRAM is 107,734 bytes (+64); the additional per-scene timer cache is separate heap storage. Combined assets remain 4,062,178 bytes. The affected `ai-passport-local` compatibility build also passed. The fresh full8MiB backup and application write were readback-verified; NVS/CardID matched byte-for-byte before boot. All other flash segments were preserved.
+
+A separate pre-update passive capture covered547.14 seconds with110 heap observations and no logged runtime faults. Free internal heap ranged77,648–79,720 bytes; largest free block remained57,344. This short, USB-powered passive window is not an overnight soak or a battery measurement. Post-update gestures and merged-backend acceptance are recorded separately.
+
+Physical follow-up found a stale Listening title after request failure: error status retained the recording phase and the scene clock overwrote it. The error phase now changes before updating the scene; a regression reproduces the old failure and verifies error→idle→record→thinking transitions. The owner confirmed30-second screen blanking/restore; button-stop acceptance is still pending.

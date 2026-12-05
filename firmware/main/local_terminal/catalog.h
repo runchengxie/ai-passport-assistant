@@ -43,6 +43,7 @@ enum class LocalKey {
     NoRecording,
     CaptureInvalid,
     CaptureTimeout,
+    Error,
     Count
 };
 inline const char* LocalText(LocalKey key, bool zh) {
@@ -88,7 +89,8 @@ inline const char* LocalText(LocalKey key, bool zh) {
         "No speech detected. Press OK and speak after Listening.",
         "No recording received. Press OK to record again.",
         "Microphone audio could not be decoded. Press OK to retry.",
-        "Recording timed out. Press OK to record again."};
+        "Recording timed out. Press OK to record again.",
+        "Error"};
     static constexpr const char* cn[] = {"就绪",
                                          "连接中",
                                          "聆听中",
@@ -130,7 +132,8 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "未检测到说话，请按 OK，等聆听中后再说话。",
                                          "未收到录音，请按 OK 重新录音。",
                                          "麦克风音频无法解码，请按 OK 重试。",
-                                         "录音已超时，请按 OK 重新录音。"};
+                                         "录音已超时，请按 OK 重新录音。",
+                                         "出错了"};
     auto i = static_cast<size_t>(key);
     if (i >= static_cast<size_t>(LocalKey::Count))
         return "";
