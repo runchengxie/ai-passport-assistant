@@ -70,7 +70,12 @@ async def run(cycles=100):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cycles',type=int,default=100);p.add_argument('--output',type=Path,required=True)
-    a=p.parse_args();report=asyncio.run(run(a.cycles));a.output.write_text(json.dumps(report,indent=2)+'\n')
+    a=p.parse_args()
+    if a.output.exists():
+        raise FileExistsError('Choose a new report path')
+    report=asyncio.run(run(a.cycles))
+    with a.output.open('x') as stream:
+        stream.write(json.dumps(report,indent=2)+'\n')
 
 
 if __name__=='__main__':main()

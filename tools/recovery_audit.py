@@ -38,7 +38,8 @@ def main():
     p.add_argument('backup',type=Path);p.add_argument('--expected-sha256',required=True)
     p.add_argument('--output',required=True,type=Path);a=p.parse_args()
     report=audit(a.backup,a.expected_sha256)
-    a.output.write_text(json.dumps(report,indent=2)+'\n')
+    with a.output.open('x') as stream:
+        stream.write(json.dumps(report,indent=2)+'\n')
     return 0 if report['backup_verified'] else 1
 
 

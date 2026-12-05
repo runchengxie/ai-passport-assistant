@@ -44,7 +44,7 @@ python tools/recovery_audit.py "$PASSPORT_BACKUP_DIR/flash-full.bin" \
   --expected-sha256 "$PASSPORT_BACKUP_SHA256" --output "$PASSPORT_EXPERIMENT/recovery-audit.json"
 ```
 
-The analyzer reports min/median/p95/max, stage-pair coverage, malformed/duplicate records and excluded mixed-state CPU intervals. Missing data stays absent, never zero. The stress tool creates an ephemeral loopback server and synthetic provider only: it accepts no remote service URL or credentials and exercises successful turns, cancellation, history retention and stale packets on one connection. Its timing is host simulation, not C3 latency or codec performance.
+Report paths must be new files; tools refuse to overwrite existing data. The analyzer reports min/median/p95/max, stage-pair coverage, malformed/duplicate records and excluded mixed-state CPU intervals. Missing data stays absent, never zero. The stress tool creates an ephemeral loopback server and synthetic provider only: it accepts no remote service URL or credentials and exercises successful turns, cancellation, history retention and stale packets on one connection. Its timing is host simulation, not C3 latency or codec performance.
 
 The recovery audit checks an explicitly chosen full 8 MiB backup against an independently retained SHA-256. It reads the image only, never opens a serial device, never writes flash and always marks physical restore untested. Follow the existing [recovery procedure](recovery.md) for device identity checks and any later supervised restoration.
 

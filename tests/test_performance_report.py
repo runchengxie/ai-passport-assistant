@@ -72,3 +72,13 @@ def test_recovery_audit_rejects_devices_symlinks_and_pipes(tmp_path):
     link=tmp_path/'link';link.symlink_to('/dev/null')
     for path in (pipe,link,Path('/dev/null')):
         with pytest.raises(ValueError):m.audit(path,'0'*64)
+
+
+def test_audit_cli_cannot_overwrite_input_backup(tmp_path, monkeypatch):
+    import hashlib
+    import sys
+    import pytest
+    m=tool('recovery_audit');p=tmp_path/'backup.bin';p.write_bytes(b'preserved')
+    monkeypatch.setattr(sys,'argv',['audit',str(p),'--expected-sha256',hashlib.sha256(p.read_bytes()).hexdigest(),'--output',str(p)])
+    with pytest.raises(FileExistsError):m.main()
+    assert p.read_bytes()==b'preserved'

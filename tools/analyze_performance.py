@@ -119,9 +119,10 @@ def main():
                         yield 'x'*16385
                     else: yield chunk
     report=analyze(lines())
-    args.json.write_text(json.dumps(report, indent=2)+'\n')
+    with args.json.open('x') as stream:
+        stream.write(json.dumps(report, indent=2)+'\n')
     if args.csv:
-        with args.csv.open('w', newline='') as stream:
+        with args.csv.open('x', newline='') as stream:
             writer=csv.writer(stream);writer.writerow(('domain','metric','count','min','median','p95','max'))
             for domain in ('metrics','latency'):
                 for name, values in report[domain].items():
