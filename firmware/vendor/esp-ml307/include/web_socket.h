@@ -1,3 +1,7 @@
+// Modified by AI Passport Assistant contributors (2026): bound WebSocket receive
+// buffers and message/frame sizes for the AI Passport local terminal.
+// Original code remains under Apache-2.0; see this component's LICENSE.
+
 #ifndef WEBSOCKET_H
 #define WEBSOCKET_H
 

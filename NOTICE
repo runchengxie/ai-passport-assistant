@@ -11,3 +11,8 @@ CC BY-NC-SA 4.0 terms. Actual animation files/packs are not committed. Creators,
 source revisions and attribution are recorded in
 firmware/main/local_terminal/assets/ASSET_LICENSE.txt and sources.json.
 See docs/licensing.md for the source-code/artwork boundary.
+
+Additional imported firmware exceptions: Espressif's
+firmware/scripts/spiffs_assets/spiffs_assets_gen.py carries its original
+Apache-2.0 SPDX notice; the gifdec decoder retains its public-domain dedication
+under firmware/main/display/lvgl_display/gif/LICENSE.txt.

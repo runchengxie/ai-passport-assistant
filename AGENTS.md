@@ -1,6 +1,6 @@
 # AI Passport Assistant
 
-Private user-owned ESP32-C3 voice terminal and Python LAN backend. Read the approved design and implementation plan under docs/superpowers/ before changing behavior. Read firmware/AGENTS.md for imported firmware instructions.
+User-owned experimental ESP32-C3 voice terminal and Python LAN backend. Read the approved design and implementation plan under docs/superpowers/ before changing behavior. Read firmware/AGENTS.md for imported firmware instructions.
 
 - Keep backend under backend/passport_assistant and hardware firmware under firmware/.
 - Run backend and safety tests with `python -m pytest`; vendor build tests with `python -m unittest discover -s firmware/scripts/tests -v`.
