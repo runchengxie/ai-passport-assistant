@@ -41,7 +41,9 @@ Base assets, checksums, model bytes and the WHALE02 frame pack remain byte-for-b
 
 This recovers padding rather than changing image compression: full RGB565 color and A8 alpha, 200 frames, 5 FPS, 32,256-byte frame buffer and 256-byte read scratch remain. Lossless XOR/zlib trials remain benchmarks, not installed decoders. Task stacks and audio pools have not been reduced without runtime evidence.
 
-## Validation
+## Validation baseline (PR #11)
+
+The figures in this section are the PR #11 baseline. The [voice-experience follow-up](voice-experience.md) records later request-ID, power and diagnostic changes.
 
 All three ESP-IDF builds below passed against the same firmware sources with ESP-SR 2.4.7. Build sizes are not CPU, heap, battery or wake-accuracy measurements.
 

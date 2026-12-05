@@ -48,6 +48,24 @@ Report paths must be new files; tools refuse to overwrite existing data. The ana
 
 The recovery audit checks an explicitly chosen full 8 MiB backup against an independently retained SHA-256. It reads the image only, never opens a serial device, never writes flash and always marks physical restore untested. Follow the existing [recovery procedure](recovery.md) for device identity checks and any later supervised restoration.
 
+## Validation record (2026-12-05)
+
+Three final ESP-IDF 6.1.1 / ESP-SR 2.4.7 builds passed. **239 host tests passed; vendor tests: 83 run, 27 skipped, successful.** Independent review findings on manual silence submission, report privacy and rapid backlight restoration were reproduced, fixed and retested.
+
+| Bytes | Stable local | Standalone | Standalone WakeNet |
+| --- | ---: | ---: | ---: |
+| Application image | 2,419,216 | 2,344,736 | 2,345,776 |
+| Factory remaining | 988,656 | 1,063,136 | 1,062,096 |
+| Combined assets | 4,705,250 | 3,935,202 | 4,062,178 |
+| Assets remaining | 144,414 | 914,462 | 787,486 |
+| Linker static DRAM | 107,772 | 107,670 | 107,670 |
+
+Compared with the PR #11 baseline, standalone application images grow by 5,408 / 6,272 bytes for the new protocol, controls and diagnostic paths. Asset sizes and the original transparent animation pack stay unchanged. All three partition-table hashes match; sector-rounded image segments avoid CardID and NVS. Static DRAM is a linker figure, not runtime free heap.
+
+The mock stress completed 100 turns on one connection (67 completed, 33 cancelled), retaining history and rejecting stale frames. The retained original 8 MiB backup matches its independent manifest digest; physical restore remains untested. Synthetic analyzer fixtures validate JSON/CSV output only and are not hardware performance data.
+
+Build snapshots, hashes, configuration, component/file size reports, test logs, numeric mock/synthetic reports and the backup audit are retained under `DATA_ROOT/ai-passport/experiments/voice-experience-20261205/`. These are development artifacts, not a deployed service or an approved flash package.
+
 ## Hardware acceptance still pending
 
 No serial badge was available for this task. Retain baseline and wake-on logs for idle/capture/wait/playback/reconnect, 60-second capture, repeated wake/cancel cycles, largest free heap block, task stacks, false wakes and current draw. Record distances, background noise and sample counts. Test screen restoration, backend loss, no-speech and automatic/manual races. Rehearse restore only with the original device and independently verified backup; a matching file digest is not a restore rehearsal.

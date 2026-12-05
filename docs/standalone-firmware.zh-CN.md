@@ -41,7 +41,9 @@ python tools/build_firmware.py --output "$DATA_ROOT/ai-passport/experiments/<tas
 
 这项优化回收填充空隙，不改变图像编码：完整 RGB565 颜色、A8 透明度、200 帧、5 FPS、32,256 字节帧缓冲和 256 字节读取缓冲保持一致。XOR 和 zlib 仍只是压缩实验。本次没有在缺乏实测依据时缩减任务栈或音频缓冲池。
 
-## 验证
+## 验证基线（PR #11）
+
+本节数据是 PR #11 的历史基线。后续请求编号、功耗与诊断改动见[语音体验推进记录](voice-experience.zh-CN.md)。
 
 下列三种 ESP-IDF 固件已使用相同源码、ESP-SR 2.4.7 编译通过。编译体积不等于 CPU、可用堆、电池续航或唤醒准确率。
 
