@@ -7,7 +7,11 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-TRACE = re.compile(r'Passport(Trace|Backend)\b[): ]*\s*boot=(\d{1,20}) link=(\d{1,20}) rid=(\d{1,20}) event=([a-z_]+) t_us=(\d{1,20})\s*$')
+TASKS = frozenset(('main','IDLE','IDLE0','audio_input','audio_output','opus_codec',
+                   'passport_perf','passport_connect','esp_timer','Tmr Svc','wifi','tiT','sys_evt',
+                   'lvgl','lvgl_task','button','ipc0','network','websocket'))
+
+TRACE = re.compile(r'^(?:I \(\d{1,20}\) )?Passport(Trace|Backend)\b[): ]*\s*boot=(\d{1,20}) link=(\d{1,20}) rid=(\d{1,20}) event=([a-z_]+) t_us=(\d{1,20})\s*$')
 PAIRS = {
     'Trace': {'wake_to_capture_ms': ('wake_detected', 'record_start'),
               'capture_ms': ('record_start', 'record_stop'),
@@ -41,7 +45,8 @@ def analyze(lines):
         if len(line) > 16384:
             ignored += 1
             continue
-        match = TRACE.search(line)
+        line = re.sub(r'\x1b\[[0-9;]*m', '', line).rstrip('\r\n')
+        match = TRACE.fullmatch(line)
         if match:
             domain, boot, link, rid, event, timestamp = match.groups()
             if event not in EVENTS[domain] or max(int(boot), int(rid)) > 0xFFFFFFFF:
@@ -53,13 +58,13 @@ def analyze(lines):
             else:
                 turns[key][event] = int(timestamp)
             continue
-        if 'PassportPerf' not in line:
+        if not re.match(r'^(?:[IWE] \(\d{1,20}\) )?PassportPerf[: ]+', line):
             ignored += 1
             continue
         task = re.search(r'\btask=([A-Za-z0-9_.-]{1,32}) cpu_pct=(\d{1,20}) stack_min_bytes=(\d{1,20})\s*$', line)
         cpu = re.search(r'\bstate_start=(\d{1,20}) state_end=(\d{1,20}) cpu_pct=(\d{1,20}) idle_pct=(\d{1,20})\s*$', line)
         heap = re.search(r'\bheap_internal=(\d{1,20}) heap_min=(\d{1,20}) heap_largest=(\d{1,20})\s*$', line)
-        if task and int(task[2]) <= 100:
+        if task and task[1] in TASKS and int(task[2]) <= 100:
             stacks[task[1]].append(int(task[3]))
         elif cpu and int(cpu[3]) <= 100 and int(cpu[4]) <= 100 and int(cpu[3])+int(cpu[4]) == 100:
             if cpu[1] != cpu[2]:

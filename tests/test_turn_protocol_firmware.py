@@ -122,3 +122,31 @@ int main(){Protocol p;p.SendStartListening(kListeningModeManualStop);
  p.SendAbortSpeaking(kAbortReasonNone);assert(p.message.find("\"request_id\":7")!=std::string::npos);
 }
 ''')
+
+
+def test_backlight_fast_restore_cancels_pending_fade_before_first_tick(tmp_path):
+    from test_standalone_terminal import ROOT, method
+    source=(ROOT/'firmware/main/boards/common/backlight.cc').read_text()
+    implementation=method(source,'void Backlight::SetBrightness(')
+    timer=method(source,'void Backlight::OnTransitionTimer()')
+    compile_run(tmp_path,r'''
+#include <cstdint>
+#include <cassert>
+#include <mutex>
+#define ESP_LOGI(...)
+#define TAG "backlight"
+int esp_timer_start_periodic(void*,int){return 0;}int esp_timer_stop(void*){return 0;}
+struct Settings {Settings(const char*,bool){}void SetInt(const char*,int){}};
+class Backlight {public:
+ uint8_t brightness_=75,target_brightness_=75,step_=1;void* transition_timer_=(void*)1;
+ std::mutex transition_mutex_;
+ void SetBrightness(uint8_t,bool=false);void OnTransitionTimer();void SetBrightnessImpl(uint8_t){}
+};
+''' + implementation+timer+r'''
+int main(){Backlight b;b.SetBrightness(0);assert(b.target_brightness_==0);
+ b.SetBrightness(75); // No timer tick yet: cancel the pending fade anyway.
+ for(int n=0;n<100;n++)b.OnTransitionTimer();
+ assert(b.brightness_==75&&b.target_brightness_==75);
+ b.SetBrightness(0);b.OnTransitionTimer();assert(b.brightness_==74);
+ b.SetBrightness(75);b.OnTransitionTimer();assert(b.brightness_==75);}
+''')

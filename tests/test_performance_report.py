@@ -16,14 +16,14 @@ def test_reports_separate_clocks_missing_coverage_and_private_lines():
         'PassportPerf: state_start=1 state_end=1 cpu_pct=70 idle_pct=30\n',
         'PassportPerf: state_start=1 state_end=2 cpu_pct=90 idle_pct=10\n',
         'PassportPerf: heap_internal=50000 heap_min=40000 heap_largest=30000\n',
-        'PassportPerf: task=opus cpu_pct=20 stack_min_bytes=8000\n',
+        'PassportPerf: task=opus_codec cpu_pct=20 stack_min_bytes=8000\n',
         'Authorization: secret-private-transcript\n'])
     assert report['latency']['Trace.turn_ms']['median']==10
     assert report['latency']['Backend.provider_ms']['count']==0
     assert report['latency']['Backend.provider_ms']['median'] is None
     assert report['coverage']['Trace.turn_ms']=={'complete':1,'observed_turns':2}
     assert report['metrics']['cpu_pct_state_1']['max']==70
-    assert report['task_stack_min_bytes']['opus']==8000
+    assert report['task_stack_min_bytes']['opus_codec']==8000
     assert report['mixed_state_intervals_excluded']==1
     assert 'secret' not in str(report)
 
@@ -54,3 +54,21 @@ async def test_mock_stress_retains_history_without_external_endpoint():
     report=await tool('voice_stress').run(12)
     assert report['completed']==8 and report['cancelled']==4
     assert report['connections']==1 and report['history_preserved']
+
+
+def test_task_names_do_not_export_unrecognized_log_content():
+    m=tool('analyze_performance')
+    report=m.analyze(['private PassportPerf: task=secretToken123 cpu_pct=0 stack_min_bytes=1',
+                      'PassportPerf: task=opus_codec cpu_pct=12 stack_min_bytes=9000'])
+    assert 'secretToken123' not in str(report)
+    assert report['task_stack_min_bytes']=={'opus_codec':9000}
+
+
+def test_recovery_audit_rejects_devices_symlinks_and_pipes(tmp_path):
+    import os
+    import pytest
+    m=tool('recovery_audit')
+    pipe=tmp_path/'pipe';os.mkfifo(pipe)
+    link=tmp_path/'link';link.symlink_to('/dev/null')
+    for path in (pipe,link,Path('/dev/null')):
+        with pytest.raises(ValueError):m.audit(path,'0'*64)
