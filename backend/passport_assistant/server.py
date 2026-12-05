@@ -3,6 +3,7 @@ import time
 import json
 import hmac
 import ssl
+from contextlib import aclosing
 from http import HTTPStatus
 from websockets.asyncio.server import serve as websocket_serve
 from websockets.exceptions import ConnectionClosed
@@ -50,11 +51,12 @@ def serve(config, provider):
                 async with asyncio.timeout(config.response_timeout):
                     if provider is None:
                         raise ProtocolError("Voice provider not configured")
-                    async for event in provider.respond(session):
-                        if isinstance(event, dict):
-                            event = {"session_id": session.id, **event}
-                            event = json.dumps(event, ensure_ascii=False)
-                        await ws.send(event)
+                    async with aclosing(provider.respond(session)) as response_events:
+                        async for event in response_events:
+                            if isinstance(event, dict):
+                                event = {"session_id": session.id, **event}
+                                event = json.dumps(event, ensure_ascii=False)
+                            await ws.send(event)
             except asyncio.CancelledError:
                 raise
             except ConnectionClosed:

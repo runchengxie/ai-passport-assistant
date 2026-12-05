@@ -71,7 +71,16 @@ async def main():
                 p.error("Source report must not replace voice metadata")
             speaker = LiveVoiceClient(config.api_key, selected)
         pipeline = LivePipeline(RealtimeClient(config, search=search), speaker=speaker)
-    async with serve(Config.load(args.config), pipeline):
+    server_config = Config.load(args.config)
+    if args.search_report:
+        for name in (server_config.tls_cert, server_config.tls_key):
+            if name:
+                tls_path = Path(name)
+                if (args.search_report.resolve() == tls_path.resolve()
+                    or (args.search_report.exists() and tls_path.exists()
+                        and args.search_report.samefile(tls_path))):
+                    p.error("Source report must not replace a TLS input")
+    async with serve(server_config, pipeline):
         if args.openai_live:
             message = "OpenAI live voice ready; each button-submitted question is a bounded paid turn."
         elif args.openai_once and not args.attempt_file.exists():
