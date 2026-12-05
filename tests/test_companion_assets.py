@@ -112,3 +112,81 @@ int main(){const unsigned char b[]={'''+','.join(map(str,packed))+'''};
     binary=tmp_path/'alpha'
     subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'firmware/main/local_terminal'),str(src),'-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
+
+
+def test_compact_assets_reclaim_padding_and_validate_inputs():
+    import struct
+    payload = bytes(44) + b'base'
+    base = struct.pack('<III', 1, sum(payload), len(payload)) + payload
+    frame = encode_alpha_frame(bytes([16, 68, 160, 255]) * (96 * 112))
+    size = 64 + len(frame)
+    pack = (struct.pack('<8sHHBBHII8x', b'WHALE02\0', 96,112,5,4,1,size,32)
+            + struct.pack('<II',64,len(frame)) * 4 + frame)
+    compact = combine_assets(base, pack, compact=True)
+    magic, offset, length = struct.unpack_from('<8sII', compact, len(base))
+    assert magic == b'WLOC01\0\0' and offset == 4096 and length == len(pack)
+    assert compact[:len(base)] == base and compact[offset:] == pack
+    assert len(compact) < len(combine_assets(base, pack))
+    for bad_base in (b'short', struct.pack('<III', 1, 0, 99999)):
+        with pytest.raises(ValueError):
+            combine_assets(bad_base, pack, compact=True)
+    for bad_pack in (b'bad', pack[:-1]):
+        with pytest.raises(ValueError):
+            combine_assets(base, bad_pack, compact=True)
+
+
+def test_actual_decoder_accepts_compact_and_rejects_recognized_bad_locator(tmp_path):
+    import struct
+    # Construct the new format independently of its Python packer.
+    payload = bytes(44) + b'base'
+    base = struct.pack('<III',1,sum(payload),len(payload)) + payload
+    frame = encode_alpha_frame(bytes([16,68,160,255]) * (96*112))
+    size = 64 + len(frame)
+    pack = (struct.pack('<8sHHBBHII8x',b'WHALE02\0',96,112,5,4,1,size,32)
+            + struct.pack('<II',64,len(frame))*4 + frame)
+    locator = struct.pack('<8sII', b'WLOC01\0\0',4096,len(pack))
+    compact = base + locator + bytes([255])*(4096-len(base)-len(locator)) + pack
+    (tmp_path/'pack.bin').write_bytes(compact)
+    (tmp_path/'esp_partition.h').write_text(r'''
+#pragma once
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <vector>
+#define ESP_OK 0
+#define ESP_PARTITION_TYPE_DATA 1
+#define ESP_PARTITION_SUBTYPE_ANY 0xff
+struct esp_partition_t {size_t size;};
+extern std::vector<uint8_t> flash;
+inline const esp_partition_t* esp_partition_find_first(int,int,const char*){static esp_partition_t p{0x4a0000};return &p;}
+inline int esp_partition_read(const esp_partition_t*,size_t pos,void*out,size_t n){
+ if(pos>flash.size()||n>flash.size()-pos)return -1;std::memcpy(out,flash.data()+pos,n);return 0;}
+''')
+    (tmp_path/'check.cc').write_text(r'''
+#include "companion_frames.h"
+#include <fstream>
+#include <iterator>
+#include <cassert>
+std::vector<uint8_t> flash;
+int main(int argc,char**argv){assert(argc==2);std::ifstream in(argv[1],std::ios::binary);
+ flash.assign(std::istreambuf_iterator<char>(in),{});
+ CompanionFrames f;assert(f.Initialize());
+ uint16_t rgb[96*112]{};uint8_t alpha[96*112]{};
+ assert(f.Load(0,0,rgb,alpha));assert(rgb[0]==0x1234&&alpha[96*112-1]==255);
+ const auto good=flash;
+ // Locator offset wraps/bounds/overlap/alignment, declared length mismatch and overflow.
+ const size_t locator=60;
+ for(unsigned mode=0;mode<5;++mode){flash=good;
+  if(mode<3){uint32_t off=mode==0?0xfffffff0U:mode==1?32:4097;
+   for(int j=0;j<4;++j)flash[locator+8+j]=(off>>(8*j))&255;}
+  else {uint32_t len=mode==3?1:0xffffffffU;
+   for(int j=0;j<4;++j)flash[locator+12+j]=(len>>(8*j))&255;}
+  assert(!f.Initialize());assert(!f.Load(0,0,rgb,alpha));}
+ flash=good;flash.resize(4096+16);assert(!f.Initialize());
+}
+''')
+    binary=tmp_path/'check'
+    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',
+                    '-I',str(tmp_path),'-I',str(ROOT/'firmware/main/local_terminal'),
+                    str(tmp_path/'check.cc'),'-o',str(binary)],check=True)
+    subprocess.run([str(binary),str(tmp_path/'pack.bin')],check=True)

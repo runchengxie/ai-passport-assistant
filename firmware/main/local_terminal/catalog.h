@@ -26,6 +26,7 @@ enum class LocalKey {
     MenuHint,
     AssetMissing,
     ThinkingShort,
+    RecordLimit,
     Wake,
     On,
     Off,
@@ -57,6 +58,7 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "UP-DOWN select / OK change",
                                          "Character unavailable",
                                          "Thinking...",
+                                         "Recording limit reached; press OK to retry",
                                          "Voice wake: ",
                                          "On",
                                          "Off"};
@@ -85,6 +87,7 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "上下选择 / OK 切换",
                                          "角色资源未加载",
                                          "思考中",
+                                         "录音已达时限，按 OK 重试",
                                          "语音唤醒：",
                                          "开",
                                          "关"};

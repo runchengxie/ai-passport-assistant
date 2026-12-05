@@ -6,6 +6,14 @@ config LOCAL_VOICE_TERMINAL
     help
         Disable vendor activation, OTA and remote tools; use provisioned WebSocket backend.
 
+config LOCAL_STANDALONE
+    bool "Independent AI Passport local application (experimental)"
+    depends on LOCAL_VOICE_TERMINAL && BOARD_TYPE_FOLOTOY_AI_PASSPORT && IDF_TARGET_ESP32C3
+    default n
+    help
+        Use the local controller and application entry point, excluding vendor
+        activation, OTA, MCP, MQTT and notifications. Shares proven board services.
+
 config LOCAL_PERFORMANCE_MONITOR
     bool "Local terminal runtime diagnostics (experimental)"
     depends on LOCAL_VOICE_TERMINAL && IDF_TARGET_ESP32C3

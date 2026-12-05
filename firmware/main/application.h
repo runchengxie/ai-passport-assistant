@@ -1,6 +1,9 @@
 #ifndef _APPLICATION_H_
 #define _APPLICATION_H_
 #include "sdkconfig.h"
+#if CONFIG_LOCAL_STANDALONE
+#include "local_terminal/runtime.h"
+#else
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
 #include "local_terminal/turn_state.h"
 #endif
@@ -218,4 +221,5 @@ private:
     BaseType_t original_priority_;
 };
 
+#endif  // CONFIG_LOCAL_STANDALONE
 #endif  // _APPLICATION_H_
