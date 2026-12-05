@@ -20,6 +20,8 @@ A tagged `listen.stop` with `automatic:true` acknowledges the server's audio bou
 
 ## Power controls
 
+Settings use static pages with at most four items. Up/down changes the selected item and turns pages when needed; the menu never scrolls automatically. Conversation subtitles retain their existing behavior.
+
 Standalone settings offer voice wake off/on and screen idle Never/30/60/120 seconds. Screen timeout defaults to Never. On timeout, backlight goes dark and animation decoding pauses; a button or valid wake restores the screen without clearing the displayed answer. Wi-Fi and wake detection remain active as configured, so this is not deep sleep. Brightness changes are temporary and do not overwrite the saved preference.
 
 `wake_mode` migrates the existing `wake` boolean. A charging-only policy is available to boards that explicitly support charge-state observation. The current AI Passport CW2017 driver has no reliable charge status or charge GPIO, so this board skips charging-only mode. Unknown charge state never enables that mode; battery voltage is not used to guess it.
