@@ -13,6 +13,8 @@ except ImportError:
     from companion_pack import encode_values
 
 CODECS = ('rle', 'delta_rle', 'zlib')
+MAX_PACK_BYTES = 8 * 1024 * 1024
+MAX_WIDTH, MAX_HEIGHT, MAX_FRAMES = 96, 112, 100
 
 
 def decode_rle(data, width, count):
@@ -36,10 +38,10 @@ def decode_rle(data, width, count):
 
 
 def read_pack(data):
-    if len(data) < 32 or data[:8] != b'WHALE02\0':
+    if not 32 <= len(data) <= MAX_PACK_BYTES or data[:8] != b'WHALE02\0':
         raise ValueError('Invalid pack')
     w, h, fps, clips, frames, size, table = struct.unpack_from('<HHBBHII', data, 8)
-    if not w or not h or fps != 5 or clips != 4 or not frames or size != len(data) or table != clips * frames * 8:
+    if not 0 < w <= MAX_WIDTH or not 0 < h <= MAX_HEIGHT or fps != 5 or clips != 4 or not 0 < frames <= MAX_FRAMES or size != len(data) or table != clips * frames * 8:
         raise ValueError('Invalid pack metadata')
     start = 32 + table
     if start > len(data):
@@ -74,7 +76,7 @@ def _delta(data, width, inverse=False):
 
 
 def encode_frame(planar, w, h, codec):
-    if not 0 < w <= 65535 or not 0 < h <= 65535 or len(planar) != w * h * 3 or codec not in CODECS:
+    if not 0 < w <= MAX_WIDTH or not 0 < h <= MAX_HEIGHT or len(planar) != w * h * 3 or codec not in CODECS:
         raise ValueError('Invalid frame')
     rows = []
     for y in range(h):
@@ -101,7 +103,7 @@ def decode_row(data, y):
     if len(data) < 12:
         raise ValueError('Truncated row header')
     magic, w, h, size = struct.unpack_from('<4sHHI', data)
-    if magic[:3] != b'ROW' or magic[3] >= len(CODECS) or not w or not h or size != len(data) or not 0 <= y < h or 12 + (h + 1) * 4 > size:
+    if magic[:3] != b'ROW' or magic[3] >= len(CODECS) or not 0 < w <= MAX_WIDTH or not 0 < h <= MAX_HEIGHT or size != len(data) or not 0 <= y < h or 12 + (h + 1) * 4 > size:
         raise ValueError('Invalid row metadata or bounds')
     offsets = struct.unpack_from(f'<{h + 1}I', data, 12)
     if offsets[0] != 12 + (h + 1) * 4 or offsets[-1] != size or any(a >= b for a, b in zip(offsets, offsets[1:])):
@@ -127,7 +129,8 @@ def decode_row(data, y):
 
 
 def benchmark(path):
-    source = path.read_bytes()
+    with path.open('rb') as stream:
+        source = stream.read(MAX_PACK_BYTES + 1)
     w, h, frames = read_pack(source)
     report = {'source_sha256': hashlib.sha256(source).hexdigest(), 'original_pack_bytes': len(source), 'frames': len(frames), 'width': w, 'height': h, 'candidates': {}, 'scope': 'Host Python timings and traced allocations only; not embedded timing, peak RAM, decoder Flash or power. Each row independent; XOR is previous pixel within each plane, never previous frame. Container sizes include 32-byte pack header, 8-byte frame entries, 12-byte frame headers and uint32 row offsets. No production changes.'}
     for codec in CODECS:

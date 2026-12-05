@@ -46,3 +46,21 @@ def test_reject_invalid_shapes():
     for args in [(b'', 0, 1, 'rle'), (bytes(3), 1, 1, 'bad'), (bytes(2), 1, 1, 'rle')]:
         with pytest.raises(ValueError):
             encode_frame(*args)
+
+
+def test_pack_shape_budget_rejects_before_decoding(monkeypatch):
+    import tools.row_compression_probe as probe
+    payload = struct.pack('<I', 2) + b'\x80\x00' + b'\x80\x00'
+    total = 32 + 4*8 + 4*len(payload)
+    header = b'WHALE02\0' + struct.pack('<HHBBHII', 4096, 4096, 5, 4, 1, total, 32) + bytes(8)
+    index = b''.join(struct.pack('<II',64+i*len(payload),len(payload)) for i in range(4))
+    def decoder(*args):
+        raise AssertionError('Unsupported metadata must fail before expansion')
+    monkeypatch.setattr(probe, 'decode_rle', decoder)
+    with pytest.raises(ValueError):probe.read_pack(header+index+payload*4)
+
+
+def test_large_row_dimensions_rejected_before_decompression():
+    row = b'ROW\x02' + struct.pack('<HHI',4096,1,21) + struct.pack('<II',20,21) + b'x'
+    with pytest.raises(ValueError,match='metadata|bounds'):
+        decode_row(row,0)
