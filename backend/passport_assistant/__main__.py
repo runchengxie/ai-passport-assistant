@@ -28,7 +28,11 @@ async def main():
                    help="Private HTML file for clickable source links from the latest successful search")
     p.add_argument("--gpt-live-voice-selection", type=Path,
                    help="Use a private selected GPT-Live voice to speak text-only Realtime answers")
+    p.add_argument('--companion-directory', type=Path,
+                   help='Enable paid transcription, short dialogue context and explicit private records')
     args = p.parse_args()
+    if args.companion_directory and not args.gpt_live_voice_selection:
+        p.error('--companion-directory requires --gpt-live-voice-selection')
     if args.gpt_live_voice_selection and not args.openai_live:
         p.error("--gpt-live-voice-selection requires --openai-live")
     if args.web_search and (not args.openai_live or not args.search_report):
@@ -80,6 +84,18 @@ async def main():
                     or (args.search_report.exists() and tls_path.exists()
                         and args.search_report.samefile(tls_path))):
                     p.error("Source report must not replace a TLS input")
+    if args.companion_directory:
+        from .companion import CompanionPipeline, NoteStore, Transcriber
+        database = args.companion_directory / 'companion.sqlite3'
+        inputs = [args.config, args.audio, args.openai_live, args.gpt_live_voice_selection,
+                  selected.metadata_path, args.search_report]
+        inputs += [Path(v) for v in (server_config.tls_cert, server_config.tls_key) if v]
+        for input_path in inputs:
+            if input_path and (database.resolve() == input_path.resolve()
+                or (database.exists() and input_path.exists() and database.samefile(input_path))):
+                p.error('Companion database must not replace a startup input or report')
+        pipeline = CompanionPipeline(RealtimeClient(config, search=search), speaker,
+                                     Transcriber(config.api_key), NoteStore(args.companion_directory))
     async with serve(server_config, pipeline):
         if args.openai_live:
             message = "OpenAI live voice ready; each button-submitted question is a bounded paid turn."
@@ -91,6 +107,8 @@ async def main():
             message += " On-demand web search enabled; source links are available in the private HTML report."
         if args.gpt_live_voice_selection:
             message += " GPT-Live selected-voice speech layer enabled; reasoning remains Realtime."
+        if args.companion_directory:
+            message += ' Companion text context and explicit local records enabled.'
         print(message, flush=True)
         await asyncio.Future()
 
