@@ -474,6 +474,8 @@ void AudioService::OpusCodecTask() {
         if (!audio_encode_queue_.empty()) {
             auto task = std::move(audio_encode_queue_.front());
             audio_encode_queue_.pop_front();
+            encode_in_flight_ = true;
+            const auto generation = capture_generation_;
             audio_queue_cv_.notify_all();
             lock.unlock();
 
@@ -502,10 +504,11 @@ void AudioService::OpusCodecTask() {
                             std::lock_guard<std::mutex> lock2(audio_queue_mutex_);
                             /* Never let a full send queue stall encoding: stale realtime
                              * audio is useless to the server, so drop the oldest packet. */
-                            if (audio_send_queue_.size() >= MAX_SEND_PACKETS_IN_QUEUE) {
-                                audio_send_queue_.pop_front();
+                            if (generation == capture_generation_) {
+                                if (audio_send_queue_.size() >= MAX_SEND_PACKETS_IN_QUEUE)
+                                    audio_send_queue_.pop_front();
+                                audio_send_queue_.push_back(std::move(packet));
                             }
-                            audio_send_queue_.push_back(std::move(packet));
                         }
                         if (callbacks_.on_send_queue_available) {
                             callbacks_.on_send_queue_available();
@@ -530,6 +533,12 @@ void AudioService::OpusCodecTask() {
                          "(got %u, expected %u)",
                          task.pcm.size(), encoder_frame_size_);
             }
+            lock.lock();
+            encode_in_flight_ = false;
+            lock.unlock();
+            // Also notify after the last encode completes, including failed/stale encodes.
+            if (callbacks_.on_send_queue_available)
+                callbacks_.on_send_queue_available();
             lock.lock();
         }
     }
@@ -804,6 +813,18 @@ bool AudioService::IsIdle() {
 bool AudioService::IsPlaybackIdle() {
     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
     return IsPlaybackDrainedLocked();
+}
+
+bool AudioService::IsCaptureIdle() {
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    return audio_encode_queue_.empty() && audio_send_queue_.empty() && !encode_in_flight_;
+}
+
+void AudioService::ResetCapture() {
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    ++capture_generation_;
+    audio_encode_queue_.clear();
+    audio_send_queue_.clear();
 }
 
 void AudioService::ResetDecoder() {

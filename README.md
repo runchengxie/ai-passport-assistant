@@ -23,3 +23,5 @@ Owner-authored code is [MIT licensed](LICENSE). Imported components retain their
 [Optional conversation and voice notes](docs/companion.md).
 
 [B1 foundation and optional WakeNet experiment](docs/wakenet-analysis.md)
+
+[Independent B1 firmware and compact assets](docs/standalone-firmware.md)

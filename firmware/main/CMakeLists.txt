@@ -44,6 +44,13 @@ set(SOURCES "audio/audio_codec.cc"
             "main.cc"
             )
 
+if(CONFIG_LOCAL_STANDALONE)
+    list(REMOVE_ITEM SOURCES
+        "application.cc" "main.cc" "ota.cc" "mcp_server.cc"
+        "notify/notify_player.cc" "protocols/mqtt_protocol.cc")
+    list(APPEND SOURCES "local_terminal/runtime.cc" "local_terminal/main.cc")
+endif()
+
 set(INCLUDE_DIRS "." "display" "display/lvgl_display" "display/lvgl_display/jpg" "audio" "audio/demuxer" "protocols")
 
 # Add only the common hardware layer required by the FoloToy AI Passport board.

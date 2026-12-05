@@ -39,7 +39,21 @@ def encode_alpha_frame(rgba):
     return len(color_data).to_bytes(4,'little') + color_data + encode_values(rgba[3::4],1)
 
 
-def combine_assets(base, pack):
+def combine_assets(base, pack, *, compact=False):
+    if compact:
+        import struct
+        if len(base) < 12:
+            raise ValueError('Missing base assets header')
+        files, _, stored_length = struct.unpack_from('<III', base)
+        if stored_length != len(base) - 12 or not files or files > stored_length // 44:
+            raise ValueError('Invalid base assets length or file table')
+        if len(pack) < 32 or pack[:8] != b'WHALE02\0' or int.from_bytes(pack[16:20], 'little') != len(pack):
+            raise ValueError('Invalid companion pack header or length')
+        offset = (len(base) + 16 + 4095) & ~4095
+        if offset > PARTITION_SIZE or len(pack) > PARTITION_SIZE - offset:
+            raise ValueError('Compact companion assets exceed the partition')
+        locator = struct.pack('<8sII', b'WLOC01\0\0', offset, len(pack))
+        return base + locator + bytes([0xff]) * (offset - len(base) - len(locator)) + pack
     if len(base) > OFFSET or len(pack) > PARTITION_SIZE - OFFSET:
         raise ValueError('Companion assets overlap base assets or exceed the partition')
     return base + bytes([0xff]) * (OFFSET - len(base)) + pack

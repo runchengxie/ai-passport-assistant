@@ -10,10 +10,13 @@ def main():
     p.add_argument("--companion-pack", type=Path, required=True)
     p.add_argument(
         "--variant",
-        choices=("ai-passport-local", "ai-passport-local-diagnostics", "ai-passport-local-wakenet"),
+        choices=("ai-passport-local", "ai-passport-local-diagnostics", "ai-passport-local-wakenet",
+                 "ai-passport-standalone", "ai-passport-standalone-wakenet"),
         default="ai-passport-local",
         help="Stable button-only firmware or an opt-in diagnostic experiment",
     )
+    p.add_argument("--asset-layout", choices=("legacy", "compact"),
+                   help="Defaults to compact for standalone variants, legacy otherwise")
     a = p.parse_args()
     source = Path(__file__).resolve().parents[1] / "firmware"
     output = a.output.resolve()
@@ -37,6 +40,7 @@ def main():
             a.variant,
             "--language",
             "en-US",
+            *(["--wake-word", "wn9s_nihaoxiaozhi"] if a.variant.endswith("wakenet") else []),
         ],
         cwd=output,
         check=True,
@@ -48,7 +52,8 @@ def main():
     if pack[:8] != b"WHALE02\0":
         raise ValueError("Invalid companion frame pack")
     asset_file.with_name("generated_assets-base.bin").write_bytes(base)
-    asset_file.write_bytes(combine_assets(base, pack))
+    compact = a.asset_layout == "compact" if a.asset_layout else a.variant.startswith("ai-passport-standalone")
+    asset_file.write_bytes(combine_assets(base, pack, compact=compact))
 
 
 if __name__ == "__main__":
