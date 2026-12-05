@@ -95,6 +95,7 @@ private:
     void HandleAutomaticStop();
     bool MatchesReply(uint64_t connection, uint32_t request);
     void Trace(const char* event, int64_t timestamp = 0);
+    void TraceFault(const char* reason);
     void FinishConnection(uint64_t connection, uint64_t turn, bool opened);
     void ConfigureProtocol(uint64_t connection);
     void QueueJson(uint64_t connection, const cJSON* root);

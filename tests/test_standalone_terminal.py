@@ -111,6 +111,7 @@ struct Board {static Board& GetInstance(){static Board b;return b;}Display d;
  Display* GetDisplay(){return &d;}void SetPowerSaveLevel(PowerSaveLevel){}};
 struct Audio {bool idle=false;int resets=0;void ResetDecoder(){++resets;}bool IsPlaybackIdle(){return idle;}};
 class Application {public:
+ void TraceFault(const char*){}
  void Trace(const char*){}void NotifyInteraction(){}
  TurnController turn_;Audio audio_service_;uint64_t connection_=2;
  bool network_ready_=true,menu_active_=false;int started=0,failed=0;
@@ -145,6 +146,7 @@ def test_production_callback_budget_rejects_byte_overflow(tmp_path):
 constexpr int kWork=1,kOverflow=2;
 inline void xEventGroupSetBits(int& events,int bits){events|=bits;}
 class Application {public:
+ void TraceFault(const char*){}
  struct WorkItem {std::function<void()> callback;size_t bytes;};
  std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0;
  void ScheduleSized(size_t,std::function<void()>&&);
@@ -205,6 +207,7 @@ struct Audio {bool idle=true;int packets=0;
  void ResetDecoder(){idle=true;}bool IsPlaybackIdle(){return idle;}
  bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket>){++packets;idle=false;return true;}};
 class Application {public:
+ void TraceFault(const char*){}
  struct WorkItem {std::function<void()> callback;size_t bytes;};
  std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0,failures=0;
  void Trace(const char*){}void NotifyInteraction(){}
@@ -247,6 +250,7 @@ def test_production_button_toggle_preserves_intent_before_queued_reply_stop(tmp_
 #include <cassert>
 constexpr int kToggle=1;inline void xEventGroupSetBits(int&e,int b){e|=b;}
 class Application {public:
+ void TraceFault(const char*){}
  TurnController turn_;int events_=0,started=0,cancelled=0;
  void Dispatch(std::function<void()>&& f){f();}
  void HandleToggle(){if(turn_.phase()==TurnPhase::Recording)turn_.Submit();
@@ -272,6 +276,7 @@ def test_full_callback_queue_destroys_reentrant_capture_outside_mutex(tmp_path):
 #include <cassert>
 constexpr int kWork=1,kOverflow=2;inline void xEventGroupSetBits(int&e,int b){e|=b;}
 class Application {public:
+ void TraceFault(const char*){}
  struct WorkItem {std::function<void()> callback;size_t bytes;};
  std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0;
  void ScheduleSized(size_t,std::function<void()>&&);
@@ -294,6 +299,7 @@ def test_stale_wake_cannot_restart_capture_after_cancel_or_rearm(tmp_path):
 #include <cassert>
 #include <cstdint>
 class Application {public:
+ void TraceFault(const char*){}
  std::atomic<uint64_t> armed_wake_token_{1};bool eligible=true;int started=0;
  bool CanUseLocalWake(){return eligible;}void StartCapture(){++started;armed_wake_token_=0;}
  void HandleWake(uint64_t);
@@ -317,6 +323,7 @@ def test_production_dispatch_runs_owner_action_before_later_work(tmp_path):
 #include <cassert>
 int current=7;int xTaskGetCurrentTaskHandle(){return current;}
 class Application {public:
+ void TraceFault(const char*){}
  std::atomic<int> main_task_{7};std::function<void()> queued;
  void Schedule(std::function<void()>&&f){queued=std::move(f);}
  void Dispatch(std::function<void()>&&);

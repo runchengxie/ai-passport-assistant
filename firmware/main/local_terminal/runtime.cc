@@ -144,6 +144,7 @@ void Application::Run() {
     for (;;) {
         auto bits = xEventGroupWaitBits(events_, kAll, pdTRUE, pdFALSE, portMAX_DELAY);
         if (bits & kOverflow) {
+            TraceFault("work_overflow");
             // Destroy payloads outside the mutex: closing an owned old client can
             // synchronously enqueue its disconnected callback.
             for (unsigned i = 0; i < 16; ++i) {
@@ -346,12 +347,19 @@ void Application::Trace(const char* event, int64_t timestamp) {
 #endif
 }
 
+void Application::TraceFault(const char* reason) {
+    ESP_LOGW("PassportFault", "reason=%s boot=%lu link=%llu rid=%lu phase=%u", reason,
+             static_cast<unsigned long>(trace_boot_), static_cast<unsigned long long>(connection_),
+             static_cast<unsigned long>(request_id_), static_cast<unsigned>(turn_.phase()));
+}
+
 bool Application::MatchesReply(uint64_t connection, uint32_t request) {
     if (connection != connection_)
         return false;
     if (!protocol_ || !protocol_->SupportsTurnIds())
         return true;
     if (!request || request > request_id_) {
+        TraceFault("invalid_reply_id");
         Fail(Lang::Strings::SERVER_ERROR);
         return false;
     }
@@ -434,14 +442,18 @@ void Application::CancelTurn() {
 void Application::ConfigureProtocol(uint64_t connection) {
     protocol_->OnNetworkError([this, connection](const std::string& message) {
         Schedule([this, connection, message = message.substr(0, 512)]() {
-            if (connection == connection_)
+            if (connection == connection_) {
+                TraceFault("transport_error");
                 Fail(message);
+            }
         });
     });
     protocol_->OnAudioChannelClosed([this, connection]() {
         Schedule([this, connection]() {
-            if (connection == connection_)
+            if (connection == connection_) {
+                TraceFault("transport_closed");
                 Fail(Lang::Strings::SERVER_NOT_CONNECTED);
+            }
         });
     });
     protocol_->OnIncomingAudio([this, connection](std::unique_ptr<AudioStreamPacket> packet) {
@@ -455,8 +467,10 @@ void Application::ConfigureProtocol(uint64_t connection) {
                 Trace("audio_received");
             }
             (*owned)->playback_id = request_id_;
-            if (!audio_service_.PushPacketToDecodeQueue(std::move(*owned)))
+            if (!audio_service_.PushPacketToDecodeQueue(std::move(*owned))) {
+                TraceFault("decode_rejected");
                 Fail(Lang::Strings::SERVER_ERROR);
+            }
         });
     });
     protocol_->OnIncomingJson(
@@ -554,8 +568,10 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
             const size_t bytes = value.size() + 128;
             ScheduleSized(bytes, [this, connection, request, value = std::move(value)]() {
                 if (MatchesReply(connection, request) && !turn_.CanStart() &&
-                    turn_.phase() != TurnPhase::Cancelling)
+                    turn_.phase() != TurnPhase::Cancelling) {
+                    TraceFault("remote_alert");
                     Fail(value);
+                }
             });
         }
     }

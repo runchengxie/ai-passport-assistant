@@ -111,15 +111,30 @@ protected:
 
 class DisplayLockGuard {
 public:
-    explicit DisplayLockGuard(Display* display)
-        : display_(display), locked_(display_->Lock(30000)) {
+    explicit DisplayLockGuard(Display* display) : display_(display) {
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+        const auto start = esp_timer_get_time();
+#endif
+        locked_ = display_->Lock(30000);
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+        acquired_us_ = esp_timer_get_time();
+        wait_us_ = acquired_us_ - start;
+#endif
         if (!locked_) {
             ESP_LOGE("Display", "Failed to lock display");
         }
     }
     ~DisplayLockGuard() {
         if (locked_) {
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+            const auto hold_us = esp_timer_get_time() - acquired_us_;
+#endif
             display_->Unlock();
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+            if (wait_us_ > 250000 || hold_us > 250000)
+                ESP_LOGW("PassportDisplay", "wait_us=%lld hold_us=%lld",
+                         static_cast<long long>(wait_us_), static_cast<long long>(hold_us));
+#endif
         }
     }
 
@@ -130,7 +145,10 @@ public:
 
 private:
     Display* display_;
-    bool locked_;
+    bool locked_ = false;
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    int64_t acquired_us_ = 0, wait_us_ = 0;
+#endif
 };
 
 class NoDisplay : public Display {

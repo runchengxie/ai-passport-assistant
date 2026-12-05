@@ -321,6 +321,49 @@ void AudioService::AudioInputTask() {
     ESP_LOGW(TAG, "Audio input task stopped");
 }
 
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+void AudioService::ObserveOutputWrite(uint32_t playback_id, size_t samples, int64_t started,
+                                      int64_t completed) {
+    if (!output_observation_started_ || playback_id != output_observation_id_) {
+        output_observation_started_ = true;
+        output_observation_logged_ = false;
+        output_observation_id_ = playback_id;
+        output_observation_frames_ = 0;
+        output_observation_samples_ = 0;
+        output_observation_completed_ = 0;
+        output_observation_last_log_ = 0;
+        output_observation_max_write_ = 0;
+        output_observation_max_gap_ = 0;
+    }
+    const auto write_us = completed - started;
+    const auto gap_us =
+        output_observation_frames_ > 0 ? started - output_observation_completed_ : 0;
+    ++output_observation_frames_;
+    output_observation_samples_ += samples;
+    output_observation_completed_ = completed;
+    if (write_us > output_observation_max_write_)
+        output_observation_max_write_ = write_us;
+    if (gap_us > output_observation_max_gap_)
+        output_observation_max_gap_ = gap_us;
+    const bool periodic = output_observation_frames_ % 64 == 0;
+    const bool slow =
+        (write_us > 120000 || gap_us > 120000) &&
+        (!output_observation_logged_ || completed - output_observation_last_log_ >= 1000000);
+    if (periodic || slow) {
+        output_observation_logged_ = true;
+        output_observation_last_log_ = completed;
+        ESP_LOGI("PassportAudio",
+                 "event=write_return playback_id=%lu frames=%lu samples=%llu "
+                 "max_write_us=%lld max_gap_us=%lld",
+                 static_cast<unsigned long>(playback_id),
+                 static_cast<unsigned long>(output_observation_frames_),
+                 static_cast<unsigned long long>(output_observation_samples_),
+                 static_cast<long long>(output_observation_max_write_),
+                 static_cast<long long>(output_observation_max_gap_));
+    }
+}
+#endif
+
 void AudioService::AudioOutputTask() {
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
@@ -346,7 +389,13 @@ void AudioService::AudioOutputTask() {
             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
         }
 
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+        const auto write_started = esp_timer_get_time();
+#endif
         codec_->OutputData(task.pcm);
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+        ObserveOutputWrite(task.playback_id, task.pcm.size(), write_started, esp_timer_get_time());
+#endif
 
         /* Update the last output time */
         last_output_time_ = std::chrono::steady_clock::now();
@@ -746,6 +795,23 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
                        audio_decode_queue_.size() < MAX_DECODE_PACKETS_IN_QUEUE;
             });
         } else {
+            const auto now = esp_timer_get_time();
+            if (last_decode_full_log_time_ == 0 || now - last_decode_full_log_time_ >= 1000000) {
+                last_decode_full_log_time_ = now;
+                const auto decode_depth = audio_decode_queue_.size();
+                const auto playback_depth = audio_playback_queue_.size();
+                const bool encode_inflight = encode_in_flight_;
+                const bool decode_inflight = decode_in_flight_;
+                const bool output_inflight = output_in_flight_;
+                lock.unlock();
+                ESP_LOGW(
+                    "PassportAudio",
+                    "event=decode_full decode_depth=%u limit=%u playback_depth=%u "
+                    "encode_inflight=%u decode_inflight=%u output_inflight=%u",
+                    static_cast<unsigned>(decode_depth), MAX_DECODE_PACKETS_IN_QUEUE,
+                    static_cast<unsigned>(playback_depth), static_cast<unsigned>(encode_inflight),
+                    static_cast<unsigned>(decode_inflight), static_cast<unsigned>(output_inflight));
+            }
             return false;
         }
     }

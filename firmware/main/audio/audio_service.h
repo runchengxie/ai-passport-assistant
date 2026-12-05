@@ -177,6 +177,21 @@ private:
     int decoder_frame_size_ = 0;
     DebugStatistics debug_statistics_;
     int64_t last_encode_drop_log_time_ = 0;
+    int64_t last_decode_full_log_time_ = 0;
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    // Output-task-only observations of driver call returns, not acoustic output.
+    bool output_observation_started_ = false;
+    bool output_observation_logged_ = false;
+    uint32_t output_observation_id_ = 0;
+    uint32_t output_observation_frames_ = 0;
+    uint64_t output_observation_samples_ = 0;
+    int64_t output_observation_completed_ = 0;
+    int64_t output_observation_last_log_ = 0;
+    int64_t output_observation_max_write_ = 0;
+    int64_t output_observation_max_gap_ = 0;
+    void ObserveOutputWrite(uint32_t playback_id, size_t samples, int64_t started,
+                            int64_t completed);
+#endif
     srmodel_list_t* models_list_ = nullptr;
 
     EventGroupHandle_t event_group_;
