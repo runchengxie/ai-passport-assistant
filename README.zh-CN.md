@@ -27,3 +27,5 @@
 [独立 B1 固件与紧凑资源布局](docs/standalone-firmware.zh-CN.md)
 
 [请求隔离、性能诊断与可选自动提交](docs/voice-experience.zh-CN.md)
+
+[专用固件内存优化与流式渲染实验](docs/performance-analysis.zh-CN.md)

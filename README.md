@@ -27,3 +27,5 @@ Owner-authored code is [MIT licensed](LICENSE). Imported components retain their
 [Independent B1 firmware and compact assets](docs/standalone-firmware.md)
 
 [Correlated turns, diagnostics and optional automatic submission](docs/voice-experience.md)
+
+[Dedicated firmware memory work and streaming-renderer experiment](docs/performance-analysis.md)

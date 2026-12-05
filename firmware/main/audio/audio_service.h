@@ -139,6 +139,7 @@ public:
     }
     bool IsAfeWakeWord();
 
+    bool PrepareWakeResources();
     void EnableWakeWordDetection(bool enable);
     void ReleaseWakeWordResources();
     void EnableVoiceProcessing(bool enable);
@@ -176,6 +177,21 @@ private:
     int decoder_frame_size_ = 0;
     DebugStatistics debug_statistics_;
     int64_t last_encode_drop_log_time_ = 0;
+    int64_t last_decode_full_log_time_ = 0;
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    // Output-task-only observations of driver call returns, not acoustic output.
+    bool output_observation_started_ = false;
+    bool output_observation_logged_ = false;
+    uint32_t output_observation_id_ = 0;
+    uint32_t output_observation_frames_ = 0;
+    uint64_t output_observation_samples_ = 0;
+    int64_t output_observation_completed_ = 0;
+    int64_t output_observation_last_log_ = 0;
+    int64_t output_observation_max_write_ = 0;
+    int64_t output_observation_max_gap_ = 0;
+    void ObserveOutputWrite(uint32_t playback_id, size_t samples, int64_t started,
+                            int64_t completed);
+#endif
     srmodel_list_t* models_list_ = nullptr;
 
     EventGroupHandle_t event_group_;
@@ -196,6 +212,9 @@ private:
         audio_testing_queue_;
     FixedQueue<AudioTask, MAX_ENCODE_TASKS_IN_QUEUE> audio_encode_queue_;
     FixedQueue<AudioTask, MAX_PLAYBACK_TASKS_IN_QUEUE> audio_playback_queue_;
+    bool codec_release_requested_ = false;
+    bool codec_resources_released_ = true;
+    bool codec_resources_releasing_ = false;
     bool encode_in_flight_ = false;
     uint64_t capture_generation_ = 0;
     bool decode_in_flight_ = false;
@@ -225,6 +244,9 @@ private:
     void AudioInputTask();
     void AudioOutputTask();
     void OpusCodecTask();
+    bool EnsureEncoder();
+    bool CanReleaseCodecResourcesLocked() const;
+    void ReleaseCodecResources();
     void PushTaskToEncodeQueue(AudioTaskType type, std::vector<int16_t>&& pcm);
     bool InitializeAudioEngine();
     void SetDecodeSampleRate(int sample_rate, int frame_duration);

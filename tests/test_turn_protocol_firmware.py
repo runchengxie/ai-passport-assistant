@@ -72,6 +72,7 @@ struct Audio {int reset=0;void EnableWakeWordDetection(bool){}void EnableVoicePr
 struct Protocol {bool ids=true;int aborts=0;bool SupportsTurnIds(){return ids;}
  bool IsAudioChannelOpened(){return true;}void SendAbortSpeaking(int){++aborts;}};
 class Application {public:
+ void TraceFault(const char*){}
  TurnController turn_;std::shared_ptr<Protocol> protocol_=std::make_shared<Protocol>();
  uint64_t connection_=3;uint32_t request_id_=7;int failed=0,hard=0;
  std::atomic<uint32_t> armed_wake_token_{1};Audio audio_service_;long turn_started_=0;
@@ -167,6 +168,7 @@ struct Board {Display d;static Board& GetInstance(){static Board b;return b;}Dis
 long esp_timer_get_time(){return 1;}enum {kDeviceStateIdle};
 struct Audio {int resets=0;void EnableVoiceProcessing(bool){}void ResetCapture(){++resets;}};
 class Application {public:
+ void TraceFault(const char*){}
  bool endpoint_requested_=true,automatic_stop_=false;long turn_started_=0;
  TurnController turn_;Audio audio_service_;void Trace(const char*){}void SetDeviceState(int){}
  void HandleAutomaticStop();
