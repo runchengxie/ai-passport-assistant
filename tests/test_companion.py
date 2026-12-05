@@ -105,3 +105,36 @@ async def test_transcriber_uses_wav_and_rejects_bad_response():
     def bad(request):return httpx.Response(200,json={'text':'x'*4001})
     factory=lambda **kwargs:httpx.AsyncClient(transport=httpx.MockTransport(bad),**kwargs)
     with pytest.raises(ValueError):await Transcriber('secret',http_client=factory).transcribe(bytes(3200))
+
+
+async def test_pipeline_transcription_wav_has_original_duration(tmp_path):
+    import httpx
+    import io
+    import wave
+    from passport_assistant.audio import OpusCodec
+    captured=[]
+    def handler(request):
+        body=request.content
+        start=body.index(b'RIFF')
+        with wave.open(io.BytesIO(body[start:]),'rb') as wav:
+            captured.append((wav.getframerate(),wav.getnframes()))
+        return httpx.Response(200,json={'text':'你好'})
+    factory=lambda **kwargs:httpx.AsyncClient(transport=httpx.MockTransport(handler),**kwargs)
+    session=recording()
+    with OpusCodec() as codec:packet=codec.encode(bytes(1920))
+    session.audio=[packet]*1000
+    pipe=CompanionPipeline(Brain(),Speaker(),Transcriber('secret',http_client=factory),NoteStore(tmp_path))
+    await collect(pipe,session)
+    assert captured==[(16000,960000)]  #60 s at original device sample rate
+
+
+@pytest.mark.parametrize('command', ['Remember: My Name Is Blue', 'Take a note: Keep CASE'])
+def test_english_commands_preserve_payload_case(tmp_path,command):
+    from passport_assistant.session import Session
+    store=NoteStore(tmp_path);pipe=CompanionPipeline(None,None,None,store)
+    assert pipe.command(command,Session()) is not None
+    kind='memory' if command.startswith('Remember') else 'note'
+    assert store.list(kind)[0]['text']==command.split(': ',1)[1]
+    assert pipe.command('List '+('memories' if kind=='memory' else 'notes'),Session()) is not None
+    assert pipe.command('Clear '+('memories' if kind=='memory' else 'notes'),Session()) is not None
+    assert not store.list(kind)

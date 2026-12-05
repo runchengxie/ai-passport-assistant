@@ -328,7 +328,9 @@ class RealtimeClient:
                 raise ValueError('Realtime event limit reached')
 
 
-async def decode_recording(session, max_frames=83):
+async def decode_recording(session, max_frames=83, *, sample_rate=24000):
+    if sample_rate not in (16000, 24000):
+        raise ValueError('Unsupported decode rate')
     if len(session.audio) < 2:
         raise RealtimeFailure('recording_too_short')
     if len(session.audio) > max_frames:
@@ -341,7 +343,8 @@ async def decode_recording(session, max_frames=83):
     session.audio.clear()
     if len(pcm) > MAX_INPUT_BYTES:
         raise ValueError('Recording limit reached')
-    pcm = await resample(pcm, 16000, 24000)
+    if sample_rate == 24000:
+        pcm = await resample(pcm, 16000, 24000)
     return pcm
 
 

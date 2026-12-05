@@ -19,3 +19,5 @@ The firmware targets the AI Passport ESP32-C3 variant with ESP-IDF6.1.1. For dev
 Use the backend on a trusted LAN; its authenticated badge connection uses plaintext WebSocket by default. Cloud API calls are paid and require explicit configuration. Original device backups, identity data, personal configuration, private custom voice IDs and runtime recordings are not included.
 
 Owner-authored code is [MIT licensed](LICENSE). Imported components retain their original MIT/Apache-2.0 notices. Whale artwork is supplied separately under its documented **CC BY-NC-SA4.0** terms; the code license does not grant commercial rights to that artwork. See [licensing and attribution](docs/licensing.md) and [NOTICE](NOTICE).
+
+[Optional conversation and voice notes](docs/companion.md).

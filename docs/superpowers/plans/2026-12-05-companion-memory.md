@@ -20,16 +20,18 @@ No raw recording persistence; no automatic provider retries; three pairs/ten-min
 - Deletion commands must not depend on cloud availability and must not be interpreted from quoted prose.
 
 ### Task 1: Text context and transcription
-- [ ] Write failing tests for bounded history injection, WAV transcription and malformed/oversized service replies.
-- [ ] Implement contextual text answer and single bounded transcription request.
-- [ ] Run targeted tests then backend suite.
+- [x] Write failing tests for bounded history injection, WAV transcription and malformed/oversized service replies.
+- [x] Implement contextual text answer and single bounded transcription request.
+- [x] Run targeted tests then backend suite.
 
 ### Task 2: Explicit storage and companion pipeline
-- [ ] Write failing tests for persistence, limits, deletion, command exact matching, conversation expiry and abort.
-- [ ] Implement SQLite store, local command catalog, companion pipeline and opt-in CLI wiring.
-- [ ] Run complete tests and lint; document EN/CN commands and limitations.
+- [x] Write failing tests for persistence, limits, deletion, command exact matching, conversation expiry and abort.
+- [x] Implement SQLite store, local command catalog, companion pipeline and opt-in CLI wiring.
+- [x] Run complete tests and lint; document EN/CN commands and limitations.
 
 ### Task 3: Review and deployment
-- [ ] Independent whole-branch review; fix once with regression tests.
+- [x] Independent whole-branch review; fix once with regression tests.
 - [ ] Exact-head CI, merge, stable release and rollback-enabled deployment.
 - [ ] Actual badge test; archive records and clean only merged completed branches.
+
+Review found two Important issues: 24 kHz decoding mislabeled as 16 kHz; English command casing. Both reproduced RED, fixed GREEN. A 60-second pipeline test checks original WAV duration. No second review pass. Real fixed-audio transcription and Realtime context check succeeded; physical deployment pending.

@@ -1,0 +1,18 @@
+[Unit]
+Description=AI Passport companion backend
+
+[Service]
+Type=simple
+UMask=0077
+# Replace every /absolute/path value. Keep this file local; never put credentials here.
+WorkingDirectory=/absolute/path/to/stable-release
+Environment=PYTHONPATH=/absolute/path/to/stable-release/backend
+# Optional private proxy environment (0600); no provider key is needed here.
+EnvironmentFile=-/absolute/path/to/private/proxy.env
+ExecStart=/absolute/path/to/venv/bin/python -m passport_assistant --config /absolute/path/to/private/server.toml --audio /absolute/path/to/welcome-16k.pcm --openai-live /absolute/path/to/private/providers.toml --gpt-live-voice-selection /absolute/path/to/private/voice-selection.toml --web-search --search-report /absolute/path/to/runtime/latest-sources.html --companion-directory /absolute/path/to/private-data/companion
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

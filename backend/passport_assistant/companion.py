@@ -110,26 +110,27 @@ class CompanionPipeline:
 
     def command(self, text, session):
         normalized = text.strip().rstrip('。.!！?？').strip()
+        folded = normalized.casefold()
         locale = session.locale
-        if normalized in ('开始新对话', '新对话', 'new conversation'):
+        if folded in ('开始新对话', '新对话', 'new conversation'):
             session.history.clear()
             return message('fresh', locale)
         for words, kind in ((('清空记忆', 'clear memories'), 'memory'), (('清空备忘', '清空备忘录', 'clear notes'), 'note')):
-            if normalized in words:
+            if folded in words:
                 self.store.clear(kind)
                 session.history.clear()
                 return message('cleared', locale)
-        match = re.fullmatch(r'(?:删除记录|delete record)\s*([1-9][0-9]{0,8})', normalized)
+        match = re.fullmatch(r'(?:删除记录|delete record)\s*([1-9][0-9]{0,8})', normalized, re.IGNORECASE)
         if match:
             session.history.clear()
             return message('deleted' if self.store.delete(int(match[1])) else 'missing', locale)
         for pattern, kind in ((r'(?:记住[：:,，\s]*|remember[：:,，\s]+)(.+)', 'memory'),
                               (r'(?:(?:帮我记一下|记一条备忘|记个备忘)[：:,，\s]*|take a note[：:,，\s]+)(.+)', 'note')):
-            match = re.fullmatch(pattern, normalized, re.DOTALL)
+            match = re.fullmatch(pattern, normalized, re.DOTALL | re.IGNORECASE)
             if match:
                 return message('saved', locale, id=self.store.add(kind, match[1]))
         for words, kind in ((('查看记忆', 'list memories'), 'memory'), (('查看备忘', '查看备忘录', 'list notes'), 'note')):
-            if normalized in words:
+            if folded in words:
                 rows = self.store.list(kind)
                 return message('listed', locale, count=len(rows), text=rows[-1]['text'][:100]) if rows else message('empty', locale)
         return None
@@ -139,7 +140,7 @@ class CompanionPipeline:
             raise RealtimeFailure('request_failed')
         async with self.lock:
             try:
-                pcm = await decode_recording(session, max_frames=1000)
+                pcm = await decode_recording(session, max_frames=1000, sample_rate=16000)
                 text = await self.transcriber.transcribe(pcm)
                 del pcm
                 yield {'type': 'stt', 'text': text}

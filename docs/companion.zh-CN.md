@@ -29,6 +29,8 @@ python -m passport_assistant.companion --directory "$DATA_ROOT/ai-passport/compa
 
 后端可运行在常开的 Linux 主机上，需要 Python 3.12+、ffmpeg、libopus，以及可靠的 OpenAI HTTPS／WebSocket 出站连接。按 `pyproject.toml` 安装依赖，另行配置密钥，使用稳定发布目录，不使用临时工作树。启动同一条已验证命令，绑定新主机内网地址，修改设备后端地址；确认录音、搜索、播放、取消都正常后，再停止原主机。
 
+可使用 [systemd 用户服务模板](../deploy/ai-passport-assistant.service.example)，替换全部占位路径后安装到 `~/.config/systemd/user/ai-passport-assistant.service`，再运行 `systemctl --user daemon-reload` 和 `systemctl --user enable --now ai-passport-assistant`。用 `loginctl show-user "$USER" -p Linger` 检查无人登录运行条件；未启用时需要单独的本地管理步骤。
+
 systemd 用户服务可使用完整的 `ExecStart`、`UMask=0077`、`Restart=on-failure`、稳定的 `WorkingDirectory` 和 `PYTHONPATH`，所需代理变量私下配置。服务重启不会重放问题。退出登录／重启后是否自动运行取决于用户服务和 linger 配置，临时服务不代表已设置开机启动。当前明文内网 WebSocket 不应直接映射到公网；远程部署先配置可信 TLS 端点和设备证书验证。本功能没有创建远程主机。
 
 鲸鱼娘现有界面已支持聆听、思考、说话和出错状态动画；本次不增加全双工、唤醒词或新素材。
