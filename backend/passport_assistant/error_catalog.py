@@ -23,3 +23,7 @@ CATALOGS = {
 def request_message(code, locale='en'):
     catalog = CATALOGS.get(locale, CATALOGS['en'])
     return catalog.get(code, CATALOGS['en']['request_failed'])
+
+
+def request_code(code):
+    return code if isinstance(code, str) and code in CATALOGS['en'] else 'request_failed'

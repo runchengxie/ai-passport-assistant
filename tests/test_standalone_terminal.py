@@ -169,6 +169,8 @@ def test_production_transport_callbacks_preserve_tts_order_and_drop_old_connecti
 #include "local_terminal/turn_controller.h"
 #include "local_terminal/bounded_queue.h"
 #include "device_state.h"
+#include "local_terminal/request_error.h"
+struct Settings {Settings(const char*){}bool GetBool(const char*,bool d){return d;}};
 #include <cassert>
 #include <algorithm>
 #include <cstring>
@@ -203,13 +205,13 @@ struct Display {std::string text;void SetStatus(const char*){}void AddTextGlyphs
  void SetChatMessage(const char*,const char*t){text=t;}void SetEmotion(const char*){}};
 struct Board {Display d;static Board& GetInstance(){static Board b;return b;}
  Display* GetDisplay(){return &d;}void SetPowerSaveLevel(PowerSaveLevel){}};
-struct Audio {bool idle=true;int packets=0;
+struct Audio {bool idle=true,reject=false;int packets=0;
  void ResetDecoder(){idle=true;}bool IsPlaybackIdle(){return idle;}
- bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket>){++packets;idle=false;return true;}};
+ bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket>){++packets;idle=false;return !reject;}};
 class Application {public:
  void TraceFault(const char*){}
  struct WorkItem {std::function<void()> callback;size_t bytes;};
- std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0,failures=0;
+ std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0,failures=0;std::string failure;
  void Trace(const char*){}void NotifyInteraction(){}
  bool first_audio_=true;uint32_t request_id_=1;
  TurnController turn_;Audio audio_service_;uint64_t connection_=1;DeviceState state=kDeviceStateIdle;
@@ -219,7 +221,7 @@ class Application {public:
  bool MatchesReply(uint64_t c,uint32_t){return c==connection_;}
  void HandleAutomaticStop(){}void HandleCancelAcknowledged(){}
  void HandleReplyStart();void HandleReplyEnd();void PlaybackDrained();
- void SetDeviceState(DeviceState s){state=s;}void Fail(const std::string&){++failures;turn_.Cancel();}
+ void SetDeviceState(DeviceState s){state=s;}void Fail(const std::string& s){failure=s;++failures;turn_.Cancel();}
  void RunQueued(){while(auto task=work_.Pop()){work_bytes_-=task->bytes;task->callback();}}
 };
 ''' + methods + r'''
@@ -237,7 +239,23 @@ int main(){Application a;a.ConfigureProtocol(1);
  ++a.connection_;a.turn_.Start(true);a.turn_.Submit();a.turn_.Commit();a.turn_.BeginReply();
  a.RunQueued();assert(a.audio_service_.packets==1 && a.work_bytes_==0);
  cJSON unknown{"system",{}},command{nullptr,{{"type",&unknown}}};a.QueueJson(2,&command);
- assert(!a.work_.Pop());}
+ assert(!a.work_.Pop());
+ // Local backpressure gets a playback error, never a generic network label.
+ Application b;b.ConfigureProtocol(1);b.turn_.Start(true);b.turn_.Submit();b.turn_.Commit();b.turn_.BeginReply();
+ b.audio_service_.reject=true;
+ b.protocol_->audio(std::make_unique<AudioStreamPacket>());b.RunQueued();
+ assert(b.failure==LocalText(LocalKey::PlaybackBusy,false)&&b.turn_.CanStart());
+ b.protocol_->error("private transport detail");b.RunQueued();
+ assert(b.failure==LocalText(LocalKey::NetworkFailed,false));
+ // New and legacy alert payloads both stay localized; stale alerts do nothing.
+ b.turn_.Start(true);b.turn_.Submit();b.turn_.Commit();
+ cJSON alert{"alert",{}},code{"no_speech",{}},untrusted{"private text",{}};
+ cJSON failure{nullptr,{{"type",&alert},{"code",&code},{"message",&untrusted}}};
+ b.QueueJson(1,&failure);b.RunQueued();assert(b.failure==LocalText(LocalKey::NoSpeech,false));
+ b.turn_.Start(true);b.turn_.Submit();b.turn_.Commit();failure.fields.erase("code");
+ b.QueueJson(1,&failure);b.RunQueued();assert(b.failure==LocalText(LocalKey::RequestFailed,false));
+ int prior=b.failures;b.QueueJson(0,&failure);b.RunQueued();assert(b.failures==prior);
+}
 ''')
 
 

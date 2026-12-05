@@ -154,6 +154,7 @@ async def test_recording_error_is_specific_and_next_turn_recovers():
                 event = json.loads(await ws.recv())
                 if turn == 0:
                     assert 'No recording received' in event['message']
+                    assert event['code'] == 'recording_too_short'
                     event = json.loads(await ws.recv())
                 assert event['state'] == 'stop'
     assert pipeline.calls == 2

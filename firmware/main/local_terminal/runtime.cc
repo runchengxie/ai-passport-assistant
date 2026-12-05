@@ -12,6 +12,7 @@
 #include "display.h"
 #include "endpoint.h"
 #include "power_policy.h"
+#include "request_error.h"
 #include "settings.h"
 #include "system_info.h"
 #include "text_glyph_payload.h"
@@ -153,7 +154,7 @@ void Application::Run() {
                 if (!discarded)
                     break;
             }
-            Fail(Lang::Strings::SERVER_ERROR);
+            Fail(LocalText(LocalKey::DeviceBusy, Settings("terminal").GetBool("zh", false)));
         }
         if (bits & (kDisconnected | kConnected))
             NetworkChanged(network_latest_.load());
@@ -441,11 +442,11 @@ void Application::CancelTurn() {
 }
 
 void Application::ConfigureProtocol(uint64_t connection) {
-    protocol_->OnNetworkError([this, connection](const std::string& message) {
-        Schedule([this, connection, message = message.substr(0, 512)]() {
+    protocol_->OnNetworkError([this, connection](const std::string&) {
+        Schedule([this, connection]() {
             if (connection == connection_) {
                 TraceFault("transport_error");
-                Fail(message);
+                Fail(LocalText(LocalKey::NetworkFailed, Settings("terminal").GetBool("zh", false)));
             }
         });
     });
@@ -453,7 +454,7 @@ void Application::ConfigureProtocol(uint64_t connection) {
         Schedule([this, connection]() {
             if (connection == connection_) {
                 TraceFault("transport_closed");
-                Fail(Lang::Strings::SERVER_NOT_CONNECTED);
+                Fail(LocalText(LocalKey::NetworkFailed, Settings("terminal").GetBool("zh", false)));
             }
         });
     });
@@ -470,7 +471,7 @@ void Application::ConfigureProtocol(uint64_t connection) {
             (*owned)->playback_id = request_id_;
             if (!audio_service_.PushPacketToDecodeQueue(std::move(*owned))) {
                 TraceFault("decode_rejected");
-                Fail(Lang::Strings::SERVER_ERROR);
+                Fail(LocalText(LocalKey::PlaybackBusy, Settings("terminal").GetBool("zh", false)));
             }
         });
     });
@@ -562,19 +563,15 @@ void Application::QueueJson(uint64_t connection, const cJSON* root) {
             });
         }
     } else if (std::strcmp(type->valuestring, "alert") == 0) {
-        auto message = cJSON_GetObjectItem(root, "message");
-        if (cJSON_IsString(message)) {
-            std::string value(message->valuestring,
-                              std::min<size_t>(512, std::strlen(message->valuestring)));
-            const size_t bytes = value.size() + 128;
-            ScheduleSized(bytes, [this, connection, request, value = std::move(value)]() {
-                if (MatchesReply(connection, request) && !turn_.CanStart() &&
-                    turn_.phase() != TurnPhase::Cancelling) {
-                    TraceFault("remote_alert");
-                    Fail(value);
-                }
-            });
-        }
+        auto code = cJSON_GetObjectItem(root, "code");
+        const auto key = RequestErrorKey(cJSON_IsString(code) ? code->valuestring : "");
+        Schedule([this, connection, request, key]() {
+            if (MatchesReply(connection, request) && !turn_.CanStart() &&
+                turn_.phase() != TurnPhase::Cancelling) {
+                TraceFault("remote_alert");
+                Fail(LocalText(key, Settings("terminal").GetBool("zh", false)));
+            }
+        });
     }
 }
 
