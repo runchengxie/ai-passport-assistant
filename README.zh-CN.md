@@ -21,3 +21,5 @@
 自有代码采用 [MIT 许可](LICENSE)。引入组件保留原有 MIT／Apache-2.0 许可与声明。鲸鱼娘素材单独提供，遵守已记录的 **CC BY-NC-SA4.0** 条件；代码许可不授予这些素材的商业使用权。详见[许可与署名](docs/licensing.zh-CN.md)及 [NOTICE](NOTICE)。
 
 [可选连续对话与语音备忘](docs/companion.zh-CN.md)。
+
+[B1 基础拆分与可选 WakeNet 实验](docs/wakenet-analysis.zh-CN.md)

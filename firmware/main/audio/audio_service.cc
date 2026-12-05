@@ -309,8 +309,16 @@ void AudioService::AudioInputTask() {
         /* Feed the selected audio engine */
         if (bits & (AS_EVENT_WAKE_WORD_RUNNING | AS_EVENT_AUDIO_PROCESSOR_RUNNING)) {
             int samples = 160;  // 10ms
+#if CONFIG_LOCAL_VOICE_TERMINAL
+            const auto capture_generation = capture_boundary_.BeginRead();
+#endif
             std::vector<int16_t> data;
             if (ReadAudioData(data, 16000, samples)) {
+#if CONFIG_LOCAL_VOICE_TERMINAL
+                auto frame = capture_boundary_.Accept(capture_generation);
+                if (!frame.owns_lock())
+                    continue;  // Never feed idle/previous-turn samples into a new recording.
+#endif
                 audio_engine_->Feed(std::move(data));
                 continue;
             }
@@ -707,6 +715,9 @@ void AudioService::ReleaseWakeWordResources() {
 }
 
 void AudioService::EnableVoiceProcessing(bool enable) {
+#if CONFIG_LOCAL_VOICE_TERMINAL
+    auto capture_change = capture_boundary_.Transition();
+#endif
     ESP_LOGD(TAG, "%s voice processing", enable ? "Enabling" : "Disabling");
 
     if (enable) {

@@ -96,11 +96,20 @@ private:
                 display_->CycleVoice();
             else if (display_->Selection() == 2)
                 display_->CycleStyle();
+#if CONFIG_USE_ESP_WAKE_WORD
             else if (display_->Selection() == 3) {
+                app.ToggleLocalWake();
+                display_->Render();
+            }
+#endif
+            else if (display_->Selection() == LocalDisplay::kWifiSelection) {
                 display_->CloseMenu();
+                // Provisioning starts asynchronously; keep wake inhibited until its state arrives.
                 EnterWifiConfigMode();
-            } else
+            } else {
                 display_->CloseMenu();
+                app.SetLocalMenuActive(false);
+            }
             return;
         }
         if (!ValidLocalEndpoint(Settings("websocket").GetString("url")) ||
@@ -184,8 +193,10 @@ private:
         ok->OnLongPress([this]() {
             Application::GetInstance().Schedule([this]() {
                 if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle &&
-                    !Application::GetInstance().LocalResponsePending())
+                    !Application::GetInstance().LocalResponsePending()) {
+                    Application::GetInstance().SetLocalMenuActive(true);
                     display_->OpenMenu();
+                }
             });
         });
 #endif

@@ -74,6 +74,9 @@ public:
     DeviceState GetDeviceState() const { return state_machine_.GetState(); }
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     bool LocalResponsePending() const { return !local_turn_.CanRecord(); }
+    // Board UI calls these from scheduled main-task callbacks.
+    void SetLocalMenuActive(bool active);
+    void ToggleLocalWake();
 #endif
     bool IsVoiceDetected() const { return audio_service_.IsVoiceDetected(); }
 
@@ -157,6 +160,10 @@ private:
     bool aborted_ = false;
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     LocalTurn local_turn_;
+    bool local_network_ready_ = false;
+    bool local_menu_active_ = false;
+    bool CanUseLocalWake();
+    void UpdateLocalWake();
 #endif
     bool assets_version_checked_ = false;
     bool play_popup_on_listening_ =

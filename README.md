@@ -21,3 +21,5 @@ Use the backend on a trusted LAN; its authenticated badge connection uses plaint
 Owner-authored code is [MIT licensed](LICENSE). Imported components retain their original MIT/Apache-2.0 notices. Whale artwork is supplied separately under its documented **CC BY-NC-SA4.0** terms; the code license does not grant commercial rights to that artwork. See [licensing and attribution](docs/licensing.md) and [NOTICE](NOTICE).
 
 [Optional conversation and voice notes](docs/companion.md).
+
+[B1 foundation and optional WakeNet experiment](docs/wakenet-analysis.md)

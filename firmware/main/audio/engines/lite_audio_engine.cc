@@ -2,6 +2,7 @@
 
 #include <esp_log.h>
 #include <esp_wn_models.h>
+#include <new>
 
 #include "wake_words/esp_wake_word.h"
 
@@ -10,17 +11,19 @@
 LiteAudioEngine::LiteAudioEngine() = default;
 LiteAudioEngine::~LiteAudioEngine() = default;
 
-bool LiteAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms, srmodel_list_t* models_list) {
+bool LiteAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+                                 srmodel_list_t* models_list) {
     codec_ = codec;
     models_list_ = models_list;
     frame_samples_ = frame_duration_ms * 16000 / 1000;
     output_buffer_.reserve(frame_samples_);
 
     should_have_wake_word_ = models_list != nullptr &&
-        esp_srmodel_filter(models_list, ESP_WN_PREFIX, nullptr) != nullptr;
+                             esp_srmodel_filter(models_list, ESP_WN_PREFIX, nullptr) != nullptr;
 #if CONFIG_USE_ESP_WAKE_WORD
     should_have_wake_word_ = should_have_wake_word_ || models_list == nullptr;
 #endif
+#if !CONFIG_LOCAL_VOICE_TERMINAL
     {
         std::lock_guard<std::mutex> lock(wake_word_mutex_);
         if (!CreateWakeWordLocked()) {
@@ -28,6 +31,7 @@ bool LiteAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms, srmod
         }
     }
 
+#endif
     ESP_LOGI(TAG, "Initialized, WakeNet: %s", wake_word_ ? "yes" : "no");
     return true;
 }
@@ -78,13 +82,9 @@ bool LiteAudioEngine::HasWakeWord() const {
     return wake_word_ != nullptr;
 }
 
-bool LiteAudioEngine::IsWakeWordDetectionEnabled() const {
-    return wake_word_enabled_;
-}
+bool LiteAudioEngine::IsWakeWordDetectionEnabled() const { return wake_word_enabled_; }
 
-bool LiteAudioEngine::IsVoiceProcessingEnabled() const {
-    return voice_processing_enabled_;
-}
+bool LiteAudioEngine::IsVoiceProcessingEnabled() const { return voice_processing_enabled_; }
 
 size_t LiteAudioEngine::GetFeedSize() const {
     std::lock_guard<std::mutex> lock(wake_word_mutex_);
@@ -94,7 +94,8 @@ size_t LiteAudioEngine::GetFeedSize() const {
     return frame_samples_;
 }
 
-void LiteAudioEngine::OnWakeWordDetected(std::function<void(const std::string& wake_word)> callback) {
+void LiteAudioEngine::OnWakeWordDetected(
+    std::function<void(const std::string& wake_word)> callback) {
     wake_word_detected_callback_ = std::move(callback);
 }
 
@@ -138,6 +139,9 @@ bool LiteAudioEngine::RestoreWakeWordResources() {
 }
 
 bool LiteAudioEngine::CreateWakeWordLocked() {
+    if (wake_word_failed_) {
+        return false;
+    }
     if (!should_have_wake_word_) {
         return true;
     }
@@ -145,7 +149,12 @@ bool LiteAudioEngine::CreateWakeWordLocked() {
         return true;
     }
 
-    auto wake_word = std::make_unique<EspWakeWord>();
+    auto wake_word = std::unique_ptr<EspWakeWord>(new (std::nothrow) EspWakeWord());
+    if (!wake_word) {
+        wake_word_failed_ = true;
+        ESP_LOGE(TAG, "No memory for WakeNet; disabled until restart");
+        return false;
+    }
     wake_word->OnWakeWordDetected([this](const std::string& detected_wake_word) {
         wake_word_enabled_ = false;
         if (wake_word_detected_callback_) {
@@ -153,7 +162,8 @@ bool LiteAudioEngine::CreateWakeWordLocked() {
         }
     });
     if (!wake_word->Initialize(codec_, models_list_)) {
-        ESP_LOGE(TAG, "Failed to initialize standalone WakeNet");
+        wake_word_failed_ = true;
+        ESP_LOGE(TAG, "Failed to initialize standalone WakeNet; disabled until restart");
         return false;
     }
     wake_word_ = std::move(wake_word);
@@ -181,8 +191,8 @@ void LiteAudioEngine::OutputRawAudio(const std::vector<int16_t>& data) {
             output_buffer_.clear();
             output_buffer_.reserve(frame_samples_);
         } else {
-            output_callback_(std::vector<int16_t>(
-                output_buffer_.begin(), output_buffer_.begin() + frame_samples_));
+            output_callback_(std::vector<int16_t>(output_buffer_.begin(),
+                                                  output_buffer_.begin() + frame_samples_));
             output_buffer_.erase(output_buffer_.begin(), output_buffer_.begin() + frame_samples_);
         }
     }

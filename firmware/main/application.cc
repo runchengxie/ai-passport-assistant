@@ -1,7 +1,9 @@
 #include "application.h"
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
 #include "local_terminal/catalog.h"
+#include "local_terminal/endpoint.h"
 #include "local_terminal/server_policy.h"
+#include "local_terminal/wake_policy.h"
 #include "settings.h"
 #endif
 #include "assets.h"
@@ -295,10 +297,16 @@ void Application::Run() {
                 // SystemInfo::PrintTaskCpuUsage(pdMS_TO_TICKS(1000));
             }
         }
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+        UpdateLocalWake();
+#endif
     }
 }
 
 void Application::HandleNetworkConnectedEvent() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    local_network_ready_ = true;
+#endif
     ESP_LOGI(TAG, "Network connected");
     auto state = GetDeviceState();
 
@@ -326,6 +334,10 @@ void Application::HandleNetworkConnectedEvent() {
 }
 
 void Application::HandleNetworkDisconnectedEvent() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    local_network_ready_ = false;
+    audio_service_.EnableWakeWordDetection(false);
+#endif
     // Close current conversation when network disconnected
     auto state = GetDeviceState();
     if (state == kDeviceStateNotifying) {
@@ -861,6 +873,52 @@ void Application::StartListening() { xEventGroupSetBits(event_group_, MAIN_EVENT
 
 void Application::StopListening() { xEventGroupSetBits(event_group_, MAIN_EVENT_STOP_LISTENING); }
 
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+bool Application::CanUseLocalWake() {
+#if CONFIG_USE_ESP_WAKE_WORD
+    // Avoid opening NVS handles on the real-time capture/playback event path.
+    if (!protocol_ || !local_network_ready_ || GetDeviceState() != kDeviceStateIdle ||
+        !local_turn_.CanRecord() || local_menu_active_ || !last_error_message_.empty() ||
+        !audio_service_.IsPlaybackIdle())
+        return false;
+    Settings terminal("terminal");
+    Settings websocket("websocket");
+    return protocol_ &&
+           CanArmLocalWake({terminal.GetBool("wake", false), local_network_ready_,
+                            ValidLocalEndpoint(websocket.GetString("url")) &&
+                                websocket.GetString("token").size() >= 24,
+                            GetDeviceState() == kDeviceStateIdle, local_turn_.CanRecord(),
+                            !local_menu_active_, audio_service_.IsPlaybackIdle(),
+                            last_error_message_.empty()});
+#else
+    return false;
+#endif
+}
+
+void Application::UpdateLocalWake() {
+    const bool enable = CanUseLocalWake();
+    if (enable != audio_service_.IsWakeWordRunning())
+        audio_service_.EnableWakeWordDetection(enable);
+    if (!enable && !audio_service_.IsAudioProcessorRunning())
+        audio_service_.ReleaseWakeWordResources();
+}
+
+void Application::SetLocalMenuActive(bool active) {
+    local_menu_active_ = active;
+    UpdateLocalWake();
+}
+
+void Application::ToggleLocalWake() {
+#if CONFIG_USE_ESP_WAKE_WORD
+    {
+        Settings settings("terminal", true);
+        settings.SetBool("wake", !settings.GetBool("wake", false));
+    }
+    UpdateLocalWake();
+#endif
+}
+#endif
+
 void Application::HandleToggleChatEvent() {
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     if (local_turn_.Cancelling())
@@ -938,6 +996,10 @@ void Application::HandleStartListeningEvent() {
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     if (!local_turn_.CanRecord())
         return;
+    if (local_menu_active_)
+        return;
+    audio_service_.EnableWakeWordDetection(false);
+    audio_service_.ReleaseWakeWordResources();
     DismissAlert();
 #endif
     auto state = GetDeviceState();
@@ -1002,6 +1064,10 @@ void Application::HandleStopListeningEvent() {
 }
 
 void Application::HandleWakeWordDetectedEvent() {
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    if (CanUseLocalWake())
+        HandleStartListeningEvent();
+#else
     if (!protocol_) {
         return;
     }
@@ -1036,6 +1102,7 @@ void Application::HandleWakeWordDetectedEvent() {
         // Restart the activation check if the wake word is detected during activation
         SetDeviceState(kDeviceStateIdle);
     }
+#endif
 }
 
 void Application::BeginWakeWordInvoke(const std::string& wake_word) {
@@ -1101,6 +1168,12 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
 
 void Application::HandleStateChangedEvent() {
     DeviceState new_state = state_machine_.GetState();
+#ifdef CONFIG_LOCAL_VOICE_TERMINAL
+    if (new_state == kDeviceStateWifiConfiguring)
+        local_menu_active_ = false;
+    if (new_state != kDeviceStateIdle)
+        audio_service_.EnableWakeWordDetection(false);
+#endif
     clock_ticks_ = 0;
     // Any state change invalidates a pending deferred listening start;
     // the Listening case below re-arms it when needed.
@@ -1131,7 +1204,9 @@ void Application::HandleStateChangedEvent() {
                     "neutral");  // Then set emotion (wechat mode checks child count)
             }
             audio_service_.EnableVoiceProcessing(false);
+#ifndef CONFIG_LOCAL_VOICE_TERMINAL
             audio_service_.EnableWakeWordDetection(true);
+#endif
             break;
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);

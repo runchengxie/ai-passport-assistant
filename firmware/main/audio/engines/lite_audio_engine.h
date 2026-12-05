@@ -48,6 +48,7 @@ private:
     std::unique_ptr<EspWakeWord> wake_word_;
     srmodel_list_t* models_list_ = nullptr;
     bool should_have_wake_word_ = false;
+    bool wake_word_failed_ = false;
     std::atomic<bool> wake_word_enabled_ = false;
     std::atomic<bool> voice_processing_enabled_ = false;
     int frame_samples_ = 0;

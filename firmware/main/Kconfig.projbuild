@@ -6,6 +6,16 @@ config LOCAL_VOICE_TERMINAL
     help
         Disable vendor activation, OTA and remote tools; use provisioned WebSocket backend.
 
+config LOCAL_PERFORMANCE_MONITOR
+    bool "Local terminal runtime diagnostics (experimental)"
+    depends on LOCAL_VOICE_TERMINAL && IDF_TARGET_ESP32C3
+    select FREERTOS_USE_TRACE_FACILITY
+    select FREERTOS_GENERATE_RUN_TIME_STATS
+    default n
+    help
+        A low-priority task reports five-second CPU/idle shares, stack watermarks
+        and internal heap statistics. Adds diagnostic RAM and logging overhead.
+
 
 config OTA_URL
     string "Default OTA URL"
