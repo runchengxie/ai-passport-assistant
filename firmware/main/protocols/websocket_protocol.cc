@@ -1,4 +1,5 @@
 #include "websocket_protocol.h"
+#include "local_terminal/turn_protocol.h"
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
 #include "local_terminal/server_policy.h"
 #endif
@@ -27,6 +28,14 @@ bool WebsocketProtocol::Start() {
 bool WebsocketProtocol::SendAudio(std::unique_ptr<AudioStreamPacket> packet) {
     if (websocket_ == nullptr || !websocket_->IsConnected()) {
         return false;
+    }
+
+    if (SupportsTurnIds()) {
+        std::vector<uint8_t> wire;
+        if (packet->request_id != request_id_ ||
+            !TurnAudio::Encode(packet->request_id, packet->payload, wire))
+            return false;
+        return websocket_->Send(wire.data(), wire.size(), true);
     }
 
     if (version_ == 2) {
@@ -91,6 +100,9 @@ bool WebsocketProtocol::OpenAudioChannel() {
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     version_ = 1;
     hello_valid_ = false;
+    turn_ids_ = false;
+    endpointing_ = false;
+    xEventGroupClearBits(event_group_handle_, WEBSOCKET_PROTOCOL_SERVER_HELLO_EVENT);
 #endif
     error_occurred_ = false;
 
@@ -117,8 +129,16 @@ bool WebsocketProtocol::OpenAudioChannel() {
     websocket_->SetMaxMessageSize(4096);
 #endif
     websocket_->OnData([this](const char* data, size_t len, bool binary) {
+        uint32_t incoming_request = 0;
+        size_t payload_offset = 0;
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
-        if ((binary && (len == 0 || len > 1275 || !hello_valid_.load())) ||
+        if (binary && SupportsTurnIds() &&
+            !TurnAudio::Decode(data, len, incoming_request, payload_offset)) {
+            SetError(Lang::Strings::SERVER_ERROR);
+            return;
+        }
+        if ((binary &&
+             (len == 0 || len > (SupportsTurnIds() ? 1283 : 1275) || !hello_valid_.load())) ||
             (!binary && len > 4096)) {
             SetError(Lang::Strings::SERVER_ERROR);
             return;
@@ -153,7 +173,9 @@ bool WebsocketProtocol::OpenAudioChannel() {
                         .sample_rate = server_sample_rate_,
                         .frame_duration = server_frame_duration_,
                         .timestamp = 0,
-                        .payload = std::vector<uint8_t>((uint8_t*)data, (uint8_t*)data + len)}));
+                        .payload = std::vector<uint8_t>((uint8_t*)data + payload_offset,
+                                                        (uint8_t*)data + len),
+                        .request_id = incoming_request}));
                 }
             }
         } else {
@@ -228,6 +250,10 @@ std::string WebsocketProtocol::GetHelloMessage() {
 #else
     cJSON_AddBoolToObject(features, "mcp", true);
 #endif
+#if CONFIG_LOCAL_STANDALONE
+    cJSON_AddBoolToObject(features, "turn_ids", true);
+    cJSON_AddNumberToObject(root, "trace_boot", trace_boot_);
+#endif
     cJSON_AddItemToObject(root, "features", features);
     AddTextFontCapabilities(root);
     cJSON_AddStringToObject(root, "transport", "websocket");
@@ -265,12 +291,24 @@ void WebsocketProtocol::ParseServerHello(const cJSON* root) {
         SetError(Lang::Strings::SERVER_ERROR);
         return;
     }
+#if CONFIG_LOCAL_STANDALONE
+    auto features = cJSON_GetObjectItem(root, "features");
+    auto ids = cJSON_GetObjectItem(features, "turn_ids");
+    if (ids && !cJSON_IsBool(ids)) {
+        SetError(Lang::Strings::SERVER_ERROR);
+        return;
+    }
+    turn_ids_ = cJSON_IsTrue(ids);
+    auto endpoint = cJSON_GetObjectItem(features, "endpointing");
+    endpointing_ = turn_ids_.load() && cJSON_IsString(endpoint) &&
+                   std::strcmp(endpoint->valuestring, "energy-v1") == 0;
+#endif
     hello_valid_ = true;
 #endif
     auto session_id = cJSON_GetObjectItem(root, "session_id");
     if (cJSON_IsString(session_id)) {
         session_id_ = session_id->valuestring;
-        ESP_LOGI(TAG, "Session ID: %s", session_id_.c_str());
+        ESP_LOGD(TAG, "Server session negotiated");
     }
 
     auto audio_params = cJSON_GetObjectItem(root, "audio_params");

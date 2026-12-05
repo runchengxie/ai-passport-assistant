@@ -64,6 +64,9 @@ private:
     }
 
     void ChangeVolume(int delta) {
+#if CONFIG_LOCAL_STANDALONE
+        Application::GetInstance().NotifyInteraction();
+#endif
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
         if (display_->MenuActive()) {
             display_->MoveMenu(delta > 0 ? -1 : 1);
@@ -84,6 +87,9 @@ private:
 
     void ToggleChat() {
         auto& app = Application::GetInstance();
+#if CONFIG_LOCAL_STANDALONE
+        app.NotifyInteraction();
+#endif
         if (app.GetDeviceState() == kDeviceStateStarting) {
             EnterWifiConfigMode();
             return;
@@ -99,6 +105,15 @@ private:
 #if CONFIG_USE_ESP_WAKE_WORD
             else if (display_->Selection() == 3) {
                 app.ToggleLocalWake();
+                display_->Render();
+            }
+#endif
+#if CONFIG_LOCAL_STANDALONE
+            else if (display_->Selection() == LocalDisplay::kAutoStopSelection) {
+                app.ToggleAutoStop();
+                display_->Render();
+            } else if (display_->Selection() == LocalDisplay::kScreenSelection) {
+                app.CycleScreenTimeout();
                 display_->Render();
             }
 #endif
@@ -173,6 +188,9 @@ private:
             [this]() { Application::GetInstance().Schedule([this]() { ChangeVolume(10); }); });
         up->OnLongPress([this]() {
             Application::GetInstance().Schedule([this]() {
+#if CONFIG_LOCAL_STANDALONE
+                Application::GetInstance().NotifyInteraction();
+#endif
                 GetAudioCodec()->SetOutputVolume(100);
                 GetDisplay()->ShowNotification(Lang::Strings::MAX_VOLUME);
             });
@@ -183,6 +201,9 @@ private:
             [this]() { Application::GetInstance().Schedule([this]() { ChangeVolume(-10); }); });
         down->OnLongPress([this]() {
             Application::GetInstance().Schedule([this]() {
+#if CONFIG_LOCAL_STANDALONE
+                Application::GetInstance().NotifyInteraction();
+#endif
                 GetAudioCodec()->SetOutputVolume(0);
                 GetDisplay()->ShowNotification(Lang::Strings::MUTED);
             });

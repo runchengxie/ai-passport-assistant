@@ -111,6 +111,7 @@ struct Board {static Board& GetInstance(){static Board b;return b;}Display d;
  Display* GetDisplay(){return &d;}void SetPowerSaveLevel(PowerSaveLevel){}};
 struct Audio {bool idle=false;int resets=0;void ResetDecoder(){++resets;}bool IsPlaybackIdle(){return idle;}};
 class Application {public:
+ void Trace(const char*){}void NotifyInteraction(){}
  TurnController turn_;Audio audio_service_;uint64_t connection_=2;
  bool network_ready_=true,menu_active_=false;int started=0,failed=0;
  DeviceState state=kDeviceStateIdle;
@@ -175,12 +176,15 @@ def test_production_transport_callbacks_preserve_tts_order_and_drop_old_connecti
 #include <string>
 #include <map>
 #include <vector>
-struct cJSON {const char* valuestring=nullptr;std::map<std::string,cJSON*> fields;};
+struct cJSON {const char* valuestring=nullptr;std::map<std::string,cJSON*> fields;double valuedouble=0;bool number=false,truth=false;};
+inline bool cJSON_IsNumber(const cJSON*n){return n&&n->number;}
+inline bool cJSON_IsTrue(const cJSON*n){return n&&n->truth;}
+#include "local_terminal/turn_protocol.h"
 inline cJSON* cJSON_GetObjectItem(const cJSON* n,const char*k){if(!n)return nullptr;auto i=n->fields.find(k);return i==n->fields.end()?nullptr:i->second;}
 inline bool cJSON_IsString(const cJSON*n){return n&&n->valuestring;}
 struct TextGlyph {std::vector<unsigned char> bitmap;};
 namespace TextGlyphPayload {inline bool Parse(const cJSON*,std::vector<TextGlyph>&,uint8_t&){return true;}}
-struct AudioStreamPacket {std::vector<unsigned char> payload;};
+struct AudioStreamPacket {std::vector<unsigned char> payload;uint32_t request_id=0,playback_id=0;};
 struct Protocol {
  std::function<void(const std::string&)> error;
  std::function<void()> closed;
@@ -203,10 +207,14 @@ struct Audio {bool idle=true;int packets=0;
 class Application {public:
  struct WorkItem {std::function<void()> callback;size_t bytes;};
  std::mutex work_mutex_;BoundedQueue<WorkItem,16> work_;size_t work_bytes_=0;int events_=0,failures=0;
+ void Trace(const char*){}void NotifyInteraction(){}
+ bool first_audio_=true;uint32_t request_id_=1;
  TurnController turn_;Audio audio_service_;uint64_t connection_=1;DeviceState state=kDeviceStateIdle;
  std::shared_ptr<Protocol> protocol_=std::make_shared<Protocol>();
  void Schedule(std::function<void()>&& f){ScheduleSized(0,std::move(f));}
  void ScheduleSized(size_t,std::function<void()>&&);void ConfigureProtocol(uint64_t);void QueueJson(uint64_t,const cJSON*);
+ bool MatchesReply(uint64_t c,uint32_t){return c==connection_;}
+ void HandleAutomaticStop(){}void HandleCancelAcknowledged(){}
  void HandleReplyStart();void HandleReplyEnd();void PlaybackDrained();
  void SetDeviceState(DeviceState s){state=s;}void Fail(const std::string&){++failures;turn_.Cancel();}
  void RunQueued(){while(auto task=work_.Pop()){work_bytes_-=task->bytes;task->callback();}}

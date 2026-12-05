@@ -27,7 +27,7 @@ The standalone entry point preserves NVS on initialization failure and stops wit
 
 `TurnController` is independent of ESP-IDF and owns Idle, Connecting, Recording, Submitting, Pending, Playing and Draining phases. The device state machine remains the authority for visible device states. The main task owns product state and protocol ownership. A single background worker performs the blocking connection/hello; cancelling it invalidates its completion and retains the old client until the worker exits. No replacement worker is allocated while that one is still finishing, so a new connection attempt may wait for the outstanding transport/hello timeout.
 
-Successful turns reuse their connection and backend session. **Cancellation or connection failure opens a fresh connection next time, which resets connection-local conversation history.** Persistent companion memory is not deleted. This explicit isolation prevents late packets from a cancelled connection becoming a new reply without changing the backend protocol. It is a tradeoff relative to the legacy application's acknowledgement-based cancellation.
+Successful turns reuse their connection and backend session. With a supporting backend, request IDs isolate late packets and a matching cancellation acknowledgement preserves completed connection-local history. A missing acknowledgement, legacy backend or connection failure still reconnects and resets that transient history; persistent companion memory is not deleted. See [correlated turns and optional voice experiments](voice-experience.md) for the three-second fallback and defaults.
 
 Submitting stops microphone processing, drains already captured Opus work, and sends `listen.stop` only once the encoder and send queue are empty. Capture generations reject encoder output from a cancelled turn, supplementing the microphone-read boundary guard. Reply end waits for actual audio drain before enabling a new turn or wake. Button actions already on the main task execute immediately within FIFO callback order; they are not reinterpreted after a later reply-end event. Repeated cancel, duplicate starts/stops, failed sends and old connection completions cannot start a new recording.
 
@@ -41,7 +41,9 @@ Base assets, checksums, model bytes and the WHALE02 frame pack remain byte-for-b
 
 This recovers padding rather than changing image compression: full RGB565 color and A8 alpha, 200 frames, 5 FPS, 32,256-byte frame buffer and 256-byte read scratch remain. Lossless XOR/zlib trials remain benchmarks, not installed decoders. Task stacks and audio pools have not been reduced without runtime evidence.
 
-## Validation
+## Validation baseline (PR #11)
+
+The figures in this section are the PR #11 baseline. The [voice-experience follow-up](voice-experience.md) records later request-ID, power and diagnostic changes.
 
 All three ESP-IDF builds below passed against the same firmware sources with ESP-SR 2.4.7. Build sizes are not CPU, heap, battery or wake-accuracy measurements.
 
@@ -66,7 +68,7 @@ The first phase's vendor-test pass statement was inaccurate: its WakeNet model o
 
 No serial device was detected and no device was flashed. The default installed firmware and backend deployment were not changed. Complete [the wake acceptance matrix](wakenet-analysis.md#physical-acceptance-matrix) on actual hardware, adding:
 
-- Normal capture/submit and cancellation during connect, encoding, reply and playback. Confirm successful consecutive questions preserve session context, and document the reset after cancellation.
+- Normal capture/submit and cancellation during connect, encoding, reply and playback. Confirm successful consecutive questions preserve session context, and verify correlated cancellation retains it (or document legacy/timeout reconnect resets).
 - Model unavailable, bad resource locator, Wi-Fi loss/reconnect, backend unavailable, settings/provisioning, and repeated wake/cancel/re-arm.
 - At least 100 turn cycles, 60-second capture limit and multi-hour soak, with CPU, internal heap minimum/largest block and every task stack watermark.
 - Speaker output, animation appearance, far/near wake recognition, false wakes and measured power/charging conditions.

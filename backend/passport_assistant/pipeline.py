@@ -1,5 +1,6 @@
 import asyncio
 from .audio import OpusCodec
+from .diagnostics import mark_stage
 
 
 class Pipeline:
@@ -12,7 +13,9 @@ class Pipeline:
         with OpusCodec() as codec:
             pcm = b"".join(codec.decode(packet) for packet in session.audio)
         session.audio.clear()
+        mark_stage(session, "asr_start")
         text = await self.provider.transcribe(pcm, 16000)
+        mark_stage(session, "asr_done")
         del pcm
         if not text.strip():
             raise ValueError("No speech recognized")
@@ -20,16 +23,19 @@ class Pipeline:
         yield {"type": "stt", "text": text}
         messages = (session.history + [{"role": "user", "content": text}])[-11:]
         answer = ""
+        mark_stage(session, "llm_start")
         async for delta in self.provider.answer(messages):
             answer += delta
             if len(answer) > 1000:
                 raise ValueError("Answer limit reached")
+        mark_stage(session, "llm_done")
         if not answer.strip():
             raise ValueError("Empty answer")
         yield {"type": "tts", "state": "start"}
         yield {"type": "tts", "state": "sentence_start", "text": answer}
         buffer = bytearray()
         frames = 0
+        mark_stage(session, "synthesis_start")
         with OpusCodec() as codec:
             async for chunk in self.provider.synthesize(answer, 16000):
                 if len(chunk) > 320000:
@@ -47,5 +53,6 @@ class Pipeline:
                 raise ValueError("Unaligned PCM output")
             if buffer:
                 yield codec.encode(bytes(buffer) + bytes(1920 - len(buffer)))
+        mark_stage(session, "synthesis_done")
         session.history = (messages + [{"role": "assistant", "content": answer}])[-12:]
         yield {"type": "tts", "state": "stop"}

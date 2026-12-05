@@ -67,12 +67,16 @@ void Protocol::SetError(const std::string& message, const std::string& detail) {
     SetError(message + "\n" + detail);
 }
 
+std::string Protocol::TurnFields() const {
+    return SupportsTurnIds() && request_id_ ? ",\"request_id\":" + std::to_string(request_id_) : "";
+}
+
 void Protocol::SendAbortSpeaking(AbortReason reason) {
     std::string message = "{\"session_id\":\"" + session_id_ + "\",\"type\":\"abort\"";
     if (reason == kAbortReasonWakeWordDetected) {
         message += ",\"reason\":\"wake_word_detected\"";
     }
-    message += "}";
+    message += TurnFields() + "}";
     SendText(message);
 }
 
@@ -106,13 +110,18 @@ void Protocol::SendStartListening(ListeningMode mode) {
     message +=
         ",\"locale\":\"" + std::string(terminal.GetBool("zh", false) ? "zh-CN" : "en") + "\"";
 #endif
-    message += "}";
+#if CONFIG_LOCAL_STANDALONE
+    if (SupportsTurnIds() && SupportsEndpointing() &&
+        Settings("terminal").GetBool("auto_stop", false))
+        message += ",\"endpointing\":\"energy-v1\"";
+#endif
+    message += TurnFields() + "}";
     SendText(message);
 }
 
 void Protocol::SendStopListening() {
-    std::string message =
-        "{\"session_id\":\"" + session_id_ + "\",\"type\":\"listen\",\"state\":\"stop\"}";
+    std::string message = "{\"session_id\":\"" + session_id_ +
+                          "\",\"type\":\"listen\",\"state\":\"stop\"" + TurnFields() + "}";
     SendText(message);
 }
 

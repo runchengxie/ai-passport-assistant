@@ -1,7 +1,16 @@
 #pragma once
 #include <cstdint>
 
-enum class TurnPhase { Idle, Connecting, Recording, Submitting, Pending, Playing, Draining };
+enum class TurnPhase {
+    Idle,
+    Connecting,
+    Recording,
+    Submitting,
+    Pending,
+    Playing,
+    Draining,
+    Cancelling
+};
 
 // Main-task-owned product lifecycle, independent of hardware and transport.
 class TurnController {
@@ -54,6 +63,20 @@ public:
     }
     bool Drained() {
         if (phase_ != TurnPhase::Draining)
+            return false;
+        phase_ = TurnPhase::Idle;
+        return true;
+    }
+    bool RequestCancel() {
+        if (phase_ == TurnPhase::Idle || phase_ == TurnPhase::Connecting ||
+            phase_ == TurnPhase::Cancelling)
+            return false;
+        ++generation_;
+        phase_ = TurnPhase::Cancelling;
+        return true;
+    }
+    bool CancelAcknowledged() {
+        if (phase_ != TurnPhase::Cancelling)
             return false;
         phase_ = TurnPhase::Idle;
         return true;

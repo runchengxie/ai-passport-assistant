@@ -5,6 +5,7 @@
 #include "companion_layout.h"
 #include "companion_scene.h"
 #include "display/lcd_display.h"
+#include "power_policy.h"
 #include "settings.h"
 #include "voices.h"
 
@@ -80,11 +81,24 @@ public:
     }
     bool MenuActive() const { return menu_; }
 #if CONFIG_USE_ESP_WAKE_WORD
-    static constexpr int kMenuItems = 6;
-    static constexpr int kWifiSelection = 4;
+    static constexpr int kHasWake = 1;
 #else
-    static constexpr int kMenuItems = 5;
-    static constexpr int kWifiSelection = 3;
+    static constexpr int kHasWake = 0;
+#endif
+#if CONFIG_LOCAL_STANDALONE
+    static constexpr int kAutoStopSelection = 3 + kHasWake;
+    static constexpr int kScreenSelection = 4 + kHasWake;
+    static constexpr int kWifiSelection = 5 + kHasWake;
+#else
+    static constexpr int kWifiSelection = 3 + kHasWake;
+#endif
+    static constexpr int kMenuItems = kWifiSelection + 2;
+#if CONFIG_LOCAL_STANDALONE
+    void SetPowerSaveMode(bool enabled) override {
+        DisplayLockGuard lock(this);
+        if (scene_)
+            scene_->Visible(!enabled && !menu_);
+    }
 #endif
     void SetTheme(Theme* theme) override {
         SpiLcdDisplay::SetTheme(theme);
@@ -111,6 +125,9 @@ public:
         } else if (std::strcmp(status, Lang::Strings::SPEAKING) == 0) {
             text = LocalText(LocalKey::Speaking, zh_);
             phase_ = CompanionPhase::Speaking;
+        } else if (std::strcmp(status, LocalText(LocalKey::Cancelling, false)) == 0 ||
+                   std::strcmp(status, LocalText(LocalKey::Cancelling, true)) == 0) {
+            phase_ = CompanionPhase::Connecting;
         } else if (std::strcmp(status, LocalText(LocalKey::Thinking, false)) == 0 ||
                    std::strcmp(status, LocalText(LocalKey::Thinking, true)) == 0) {
             phase_ = CompanionPhase::Thinking;
@@ -201,9 +218,12 @@ public:
         const auto voice = LocalVoices::ValidOrDefault(
             settings.GetString("voice", LocalVoices::kDefaultVoice).c_str());
         const auto style = settings.GetString("voice_style", LocalVoices::kDefaultStyle);
-        const LocalKey keys[] = {LocalKey::Language, LocalKey::Voice, LocalKey::Style,
+        const LocalKey keys[] = {LocalKey::Language, LocalKey::Voice,      LocalKey::Style,
 #if CONFIG_USE_ESP_WAKE_WORD
                                  LocalKey::Wake,
+#endif
+#if CONFIG_LOCAL_STANDALONE
+                                 LocalKey::AutoStop, LocalKey::ScreenIdle,
 #endif
                                  LocalKey::Wifi,     LocalKey::Back};
         std::string text;
@@ -219,8 +239,25 @@ public:
                                   zh_);
 #if CONFIG_USE_ESP_WAKE_WORD
             if (i == 3)
-                text +=
-                    LocalText(settings.GetBool("wake", false) ? LocalKey::On : LocalKey::Off, zh_);
+                text += LocalText(
+#if CONFIG_LOCAL_STANDALONE
+                    ReadWakeMode(settings.GetInt("wake_mode", -1),
+                                 settings.GetBool("wake", false)) == WakeMode::Charging
+                        ? LocalKey::Charging
+                    :
+#endif
+                    settings.GetBool("wake", false) ? LocalKey::On
+                                                    : LocalKey::Off,
+                    zh_);
+#endif
+#if CONFIG_LOCAL_STANDALONE
+            if (i == kAutoStopSelection)
+                text += LocalText(
+                    settings.GetBool("auto_stop", false) ? LocalKey::On : LocalKey::Off, zh_);
+            if (i == kScreenSelection) {
+                const auto seconds = settings.GetInt("screen_idle", 0);
+                text += seconds ? std::to_string(seconds) + " s" : LocalText(LocalKey::Never, zh_);
+            }
 #endif
             text += '\n';
         }

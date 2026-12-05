@@ -15,6 +15,8 @@ public:
     WebsocketProtocol();
     ~WebsocketProtocol();
 
+    bool SupportsTurnIds() const override { return turn_ids_.load(); }
+    bool SupportsEndpointing() const override { return endpointing_.load(); }
     bool Start() override;
     bool SendAudio(std::unique_ptr<AudioStreamPacket> packet) override;
     bool OpenAudioChannel() override;
@@ -26,6 +28,7 @@ private:
     std::unique_ptr<WebSocket> websocket_;
     int version_ = 1;
     std::atomic<bool> hello_valid_{false};
+    std::atomic<bool> turn_ids_{false}, endpointing_{false};
 
     void ParseServerHello(const cJSON* root);
     bool SendText(const std::string& text) override;
