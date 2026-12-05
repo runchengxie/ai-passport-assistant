@@ -1,10 +1,10 @@
-# AI Passport Assistant
+# AI Passport DeepSeek Maid
 
 [简体中文](README.zh-CN.md)
 
-An experimental voice terminal for the **FoloToy AI Passport**. Press a button, speak, and hear an answer through the badge's speaker while an animated companion reacts on its screen. A computer runs the backend; the badge does not run a large language model locally.
+A DeepSeek-maid-themed whale voice companion for the **FoloToy AI Passport**. The badge handles wake detection, recording, playback and character animation; a computer runs the conversation and speech services. Use buttons or opt into wake → speak → automatic submission → reply on both device and backend.
 
-The project provides offline audio testing, opt-in OpenAI voice Q&A, on-demand web search, and an optional GPT-Live speech layer for a privately selected voice. The first GPT-Live integration reads answers from the existing reasoning/search backend; it is not a full-duplex conversation implementation. Each question is independent. See [hardware validation](docs/hardware-validation.md) for what was actually observed and which checks remain pending.
+The backend provides offline tests, OpenAI voice Q&A, a selected GPT-Live voice, on-demand search and optional conversation/notes. The project name identifies the character theme; model selection remains configurable. Basic display, button and wake-triggered automatic mock replies passed physical checks. Live-model operation, recognition accuracy, battery life and endurance require separate evidence. See [hardware records](docs/hardware-validation.md) and [project naming compatibility](docs/project-identity.md).
 
 ## Get started
 
