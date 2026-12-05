@@ -22,7 +22,29 @@ async def main():
                    help="Explicitly allow one bounded paid Realtime turn, then offline")
     p.add_argument("--attempt-file", type=Path,
                    help="Persistent private single-use receipt; never delete to retry")
+    p.add_argument("--web-search", action="store_true",
+                   help="Enable one read-only web lookup when a live voice question needs it")
+    p.add_argument("--search-report", type=Path,
+                   help="Private HTML file for clickable source links from the latest successful search")
+    p.add_argument("--gpt-live-voice-selection", type=Path,
+                   help="Use a private selected GPT-Live voice to speak text-only Realtime answers")
     args = p.parse_args()
+    if args.gpt_live_voice_selection and not args.openai_live:
+        p.error("--gpt-live-voice-selection requires --openai-live")
+    if args.web_search and (not args.openai_live or not args.search_report):
+        p.error("--web-search requires --openai-live and --search-report")
+    if args.search_report and not args.web_search:
+        p.error("--search-report requires --web-search")
+    if args.search_report and not args.search_report.parent.is_dir():
+        p.error("Source report directory must already exist")
+    if args.search_report:
+        inputs = (args.config, args.audio, args.openai_live, args.openai_once, args.attempt_file,
+                  args.gpt_live_voice_selection)
+        for input_path in inputs:
+            if input_path and (args.search_report.resolve() == input_path.resolve()
+                or (args.search_report.exists() and input_path.exists()
+                    and args.search_report.samefile(input_path))):
+                p.error("Source report must not replace a startup input")
     if bool(args.openai_once) != bool(args.attempt_file):
         p.error("--openai-once and --attempt-file must be provided together")
     if not args.audio.is_file():
@@ -35,14 +57,40 @@ async def main():
         )
     if args.openai_live:
         from .realtime import LivePipeline, RealtimeClient, RealtimeConfig
-        pipeline = LivePipeline(RealtimeClient(RealtimeConfig.load(args.openai_live)))
-    async with serve(Config.load(args.config), pipeline):
+        config = RealtimeConfig.load(args.openai_live)
+        search = None
+        if args.web_search:
+            from .search import SearchClient
+            search = SearchClient(config.api_key, report=args.search_report)
+        speaker = None
+        if args.gpt_live_voice_selection:
+            from .live_voice import LiveVoiceClient, LiveVoiceSelection
+            selected = LiveVoiceSelection.load(args.gpt_live_voice_selection)
+            if args.search_report and (args.search_report.resolve() == selected.metadata_path
+                or (args.search_report.exists() and args.search_report.samefile(selected.metadata_path))):
+                p.error("Source report must not replace voice metadata")
+            speaker = LiveVoiceClient(config.api_key, selected)
+        pipeline = LivePipeline(RealtimeClient(config, search=search), speaker=speaker)
+    server_config = Config.load(args.config)
+    if args.search_report:
+        for name in (server_config.tls_cert, server_config.tls_key):
+            if name:
+                tls_path = Path(name)
+                if (args.search_report.resolve() == tls_path.resolve()
+                    or (args.search_report.exists() and tls_path.exists()
+                        and args.search_report.samefile(tls_path))):
+                    p.error("Source report must not replace a TLS input")
+    async with serve(server_config, pipeline):
         if args.openai_live:
             message = "OpenAI live voice ready; each button-submitted question is a bounded paid turn."
         elif args.openai_once and not args.attempt_file.exists():
             message = "One-shot OpenAI test armed (maximum 5 seconds input); later turns are offline."
         else:
             message = "Offline voice backend ready. Replies are prerecorded; no model API is called."
+        if args.web_search:
+            message += " On-demand web search enabled; source links are available in the private HTML report."
+        if args.gpt_live_voice_selection:
+            message += " GPT-Live selected-voice speech layer enabled; reasoning remains Realtime."
         print(message, flush=True)
         await asyncio.Future()
 
