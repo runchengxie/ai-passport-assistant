@@ -1,4 +1,4 @@
-# AI Passport Assistant
+# AI Passport DeepSeek Maid
 
 User-owned experimental ESP32-C3 voice terminal and Python LAN backend. Read the approved design and implementation plan under docs/superpowers/ before changing behavior. Read firmware/AGENTS.md for imported firmware instructions.
 
