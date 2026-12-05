@@ -18,6 +18,15 @@ Voice identifiers are `marin`, `coral`, `shimmer`, `cedar`, `alloy`, `ash`, `bal
 
 Download only the four documented source clips to an external source-data directory, checking each file against the pinned Git blob hash; do not execute source-project plugin code. The converter uses system ffmpeg with libvpx-vp9 and libx264:
 
+Save the pinned upstream files under these local names; compare each renamed file with its manifest Git blob hash using `git hash-object` (not a raw SHA1 checksum):
+
+| Manifest `webm.path` | Local converter filename |
+|---|---|
+| `dsh-pet/assets/webm/待机呼吸休闲.webm` | `idle.webm` |
+| `dsh-pet/assets/webm/原地专心玩魔方.webm` | `cube.webm` |
+| `dsh-pet/assets/webm/点击回应-开心跃动.webm` | `happy.webm` |
+| `dsh-pet/assets/webm/被吓一跳.webm` | `alert.webm` |
+
 ```sh
 python tools/build_companion_assets.py --source "$DATA_ROOT/ai-passport/source/whale" --output "$DATA_ROOT/ai-passport/assets/whale"
 python tools/build_firmware.py --output "$DATA_ROOT/ai-passport/builds/whale-release" --companion-pack "$DATA_ROOT/ai-passport/assets/whale/whale.pack"

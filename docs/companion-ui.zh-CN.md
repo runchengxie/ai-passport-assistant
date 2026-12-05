@@ -18,6 +18,15 @@
 
 将清单中四个原视频下载到外部数据目录，并核对固定的 Git blob 校验值；不执行上游插件代码。转换器使用带 libvpx-vp9 和 libx264 的系统 ffmpeg：
 
+下载固定来源的文件后，按下表改成本地文件名；用 `git hash-object` 对照清单中的 Git blob 哈希（不是普通文件 SHA1）：
+
+| 清单中的 `webm.path` | 转换器需要的本地文件名 |
+|---|---|
+| `dsh-pet/assets/webm/待机呼吸休闲.webm` | `idle.webm` |
+| `dsh-pet/assets/webm/原地专心玩魔方.webm` | `cube.webm` |
+| `dsh-pet/assets/webm/点击回应-开心跃动.webm` | `happy.webm` |
+| `dsh-pet/assets/webm/被吓一跳.webm` | `alert.webm` |
+
 ```sh
 python tools/build_companion_assets.py --source "$DATA_ROOT/ai-passport/source/whale" --output "$DATA_ROOT/ai-passport/assets/whale"
 python tools/build_firmware.py --output "$DATA_ROOT/ai-passport/builds/whale-release" --companion-pack "$DATA_ROOT/ai-passport/assets/whale/whale.pack"

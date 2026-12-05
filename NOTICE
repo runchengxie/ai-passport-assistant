@@ -1,3 +1,18 @@
 Firmware adaptation will derive from FoloToy/folo-ai-passport-xiaozhi, revision 3ecff6fe829e33d9e98a6f4bcf8eab1ffa7002ba, under the MIT license. Retain upstream copyright and attribution when importing source and media.
 
 The project-managed network component firmware/vendor/esp-ml307 derives from 78/esp-ml307 v3.7.6, revision bf62ab3daf30965c18cde113e6c93df3cada6363, Apache-2.0. Local WebSocket receive limits are documented in docs/firmware-changes.md.
+
+Owner-authored AI Passport Assistant code and documentation are available under
+this repository's root MIT LICENSE. This grant does not replace third-party
+licenses or copyright notices.
+
+Referenced whale companion artwork is separately licensed under its documented
+CC BY-NC-SA 4.0 terms. Actual animation files/packs are not committed. Creators,
+source revisions and attribution are recorded in
+firmware/main/local_terminal/assets/ASSET_LICENSE.txt and sources.json.
+See docs/licensing.md for the source-code/artwork boundary.
+
+Additional imported firmware exceptions: Espressif's
+firmware/scripts/spiffs_assets/spiffs_assets_gen.py carries its original
+Apache-2.0 SPDX notice; the gifdec decoder retains its public-domain dedication
+under firmware/main/display/lvgl_display/gif/LICENSE.txt.
