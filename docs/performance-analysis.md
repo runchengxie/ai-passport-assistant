@@ -36,3 +36,12 @@ Compare exact old/new source revisions under the same wake state, screen brightn
 CW2017 does not provide a reliable charging-state signal in this board driver, and no current sensor is exposed. USB-powered serial testing is not a battery runtime measurement. For power work, compare wake off/on and bright/dim under matched conditions with an external meter or controlled battery discharge runs; record charge state, supply, duration and interaction duty cycle. No runtime-hours or power-savings claim is justified yet.
 
 Custom “哈喽肥鱼” model procurement is tracked in [the wake request brief](wake-word-request.md). Existing cloud models, waveform quality, protocols and identity remain independently configurable.
+
+
+## Playback scheduling trial (2026-12-06)
+
+The fixed offline 320-frame/19.2-second reply reproduced the reported stall on diagnostic revision `afc59bd`: the interval between output calls reached 6,520,928 microseconds, then the bounded decode queue reached its 20-packet limit and rejected input. The backend had produced all 320 frames. The generic network error therefore did not identify the failing boundary. No driver write error was observed; this does not establish acoustic output from logs alone.
+
+Trial `a304a03` raises standalone output/codec priorities from 4/2 to 12/11, above main priority 10, retaining input priority 8, all queue limits, stacks and audio formats. Legacy priorities remain unchanged. Host tests exercise actual task creation across standalone/legacy and processor configurations. All 256 host tests passed; vendor tests ran 83 with 27 skipped. The ESP32-C3 WakeNet variant compiled, received an app-only flash after a fresh verified full backup, and passed NVS/CardID byte comparison before boot.
+
+One initial attempt returned `no_speech` before playback. On retry, all 320 output writes and `reply_done` completed, with maximum write duration 61,976 microseconds and maximum interval between writes 266,568 microseconds. The user confirmed normal playback. This supports scheduling starvation as the playback failure mechanism; a single successful trial does not establish long-term stability or exclude other causes. Live two-turn, interruption, reconnect and soak acceptance remain pending.
