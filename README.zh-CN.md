@@ -29,3 +29,5 @@
 [请求隔离、性能诊断与可选自动提交](docs/voice-experience.zh-CN.md)
 
 [专用固件内存优化与流式渲染实验](docs/performance-analysis.zh-CN.md)
+
+[优化与验证进展](docs/optimization-follow-up.zh-CN.md)

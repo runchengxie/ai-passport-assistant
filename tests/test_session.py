@@ -154,6 +154,31 @@ async def test_recording_error_is_specific_and_next_turn_recovers():
                 event = json.loads(await ws.recv())
                 if turn == 0:
                     assert 'No recording received' in event['message']
+                    assert event['code'] == 'recording_too_short'
                     event = json.loads(await ws.recv())
                 assert event['state'] == 'stop'
     assert pipeline.calls == 2
+
+
+async def test_cancelled_provider_exception_cannot_replace_cancel_ack_with_alert():
+    class LateFailure:
+        started = asyncio.Event()
+        async def respond(self, session):
+            self.started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                raise RuntimeError('private-provider-detail')
+            yield b'unreachable'
+    provider = LateFailure()
+    async with serve(Config('127.0.0.1', 0, TOKEN), provider) as server:
+        port = server.sockets[0].getsockname()[1]
+        async with connect(f'ws://127.0.0.1:{port}/xiaozhi/v1/',
+                           additional_headers={'Authorization': f'Bearer {TOKEN}'}) as ws:
+            await ws.send(json.dumps(HELLO)); await ws.recv()
+            await ws.send('{"type":"listen","state":"start"}')
+            await ws.send('{"type":"listen","state":"stop"}')
+            await asyncio.wait_for(provider.started.wait(), 1)
+            await ws.send('{"type":"abort"}')
+            event = json.loads(await asyncio.wait_for(ws.recv(), 1))
+            assert event['type'] == 'tts' and event['state'] == 'stop'

@@ -15,7 +15,7 @@ class CompanionScene {
     CompanionState state_;
     CompanionFrames frames_;
     uint16_t* pixels_ = nullptr;
-    unsigned frame_ = 0;
+    unsigned frame_ = 0, last_seconds_ = ~0U;
     bool zh_ = false, valid_ = false;
     uint8_t* Alpha() {
         return reinterpret_cast<uint8_t*>(pixels_) +
@@ -39,8 +39,11 @@ class CompanionScene {
         }
         if (phase == CompanionPhase::Listening && status_) {
             const auto seconds = state_.Seconds(lv_tick_get());
-            lv_label_set_text_fmt(status_, "%s %02u:%02u", LocalText(LocalKey::Listening, zh_),
-                                  seconds / 60, seconds % 60);
+            if (seconds != last_seconds_) {
+                lv_label_set_text_fmt(status_, "%s %02u:%02u", LocalText(LocalKey::Listening, zh_),
+                                      seconds / 60, seconds % 60);
+                last_seconds_ = seconds;
+            }
         } else if (!valid_ && status_) {
             lv_label_set_text(status_, LocalText(LocalKey::AssetMissing, zh_));
         }
@@ -85,6 +88,8 @@ public:
     }
     void Set(CompanionPhase phase, bool zh) {
         zh_ = zh;
+        // SetStatus may have replaced the shared label even in the same phase.
+        last_seconds_ = ~0U;
         if (state_.Phase() != phase)
             frame_ = 0;
         state_.Set(phase, lv_tick_get());

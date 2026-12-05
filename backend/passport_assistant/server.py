@@ -9,7 +9,7 @@ from itertools import count
 from websockets.asyncio.server import serve as websocket_serve
 from websockets.exceptions import ConnectionClosed
 from .session import Session, ProtocolError
-from .error_catalog import request_message
+from .error_catalog import request_message, request_code
 from .endpointing import EndpointConfig
 from .turn_protocol import encode_audio
 from .diagnostics import StageTrace
@@ -37,8 +37,9 @@ def serve(config, provider):
 
         async def failure(code=None):
             session.mark_stage('failure')
+            code = request_code(code)
             session.abort()
-            for event in ({'type':'alert','status':'Audio error','message':request_message(code,session.locale),'emotion':'sad'},
+            for event in ({'type':'alert','code':code,'status':'Audio error','message':request_message(code,session.locale),'emotion':'sad'},
                           {'type':'tts','state':'stop'}):
                 await ws.send(json.dumps({'session_id':session.id, **session.tagged(event)},ensure_ascii=False))
 
@@ -52,7 +53,7 @@ def serve(config, provider):
                         raise ProtocolError('Voice provider not configured')
                     async with aclosing(provider.respond(session)) as response_events:
                         async for event in response_events:
-                            if generation != session.generation:
+                            if generation != session.generation or session.state != 'processing':
                                 break
                             final = False
                             if isinstance(event, dict):
@@ -82,7 +83,7 @@ def serve(config, provider):
             except ConnectionClosed:
                 pass
             except Exception as error:
-                if generation == session.generation:
+                if generation == session.generation and session.state == 'processing':
                     try:await failure(getattr(error,'code',None))
                     except ConnectionClosed:pass
             finally:

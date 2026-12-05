@@ -30,6 +30,28 @@ EVENTS['Backend'].update(('request_start', 'capture_first_packet', 'stt_sent', '
                            'endpoint_submit', 'no_speech', 'failure'))
 
 
+FAULT_REASONS = frozenset(('work_overflow', 'invalid_reply_id', 'transport_error',
+                           'transport_closed', 'decode_rejected', 'remote_alert'))
+U32, U64, I64 = 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF, 0x7FFFFFFFFFFFFFFF
+PREFIX = r'^(?:[IWE] \(\d{1,20}\) )?'
+RESERVED = re.compile(PREFIX + r'Passport(?:Audio|Fault|Codec|Trace|Backend|Perf)\b')
+FORMATS = {
+    'write_return': ('PassportAudio: event=write_return',
+        ('playback_id', 'frames', 'samples', 'max_write_us', 'max_gap_us'), (U32, U32, U64, I64, I64)),
+    'decode_full': ('PassportAudio: event=decode_full',
+        ('decode_depth', 'limit', 'playback_depth', 'encode_inflight', 'decode_inflight', 'output_inflight'),
+        (U32, U32, U32, 1, 1, 1)),
+}
+for action in ('release', 'encoder_open', 'decoder_open'):
+    FORMATS[action] = ('PassportCodec: action='+action,
+        ('heap_before', 'heap_after', 'largest_before', 'largest_after'), (U32,)*4)
+for reason in sorted(FAULT_REASONS):
+    FORMATS[reason] = ('PassportFault: reason='+reason, ('boot', 'link', 'rid', 'phase'), (U32, U64, U32, 255))
+PATTERNS = {name: re.compile(PREFIX + re.escape(head) +
+    ''.join(' '+field+r'=(\d{1,20})' for field in fields) + r'\s*$')
+    for name, (head, fields, limits) in FORMATS.items()}
+
+
 def summary(values):
     values = sorted(values)
     return {'count': len(values), 'min': values[0] if values else None,
@@ -41,11 +63,25 @@ def summary(values):
 def analyze(lines):
     turns, metrics, stacks = defaultdict(dict), defaultdict(list), defaultdict(list)
     ignored = malformed = mixed = duplicates = 0
+    observations = defaultdict(list)
+    faults = {reason: 0 for reason in sorted(FAULT_REASONS)}
     for line in lines:
         if len(line) > 16384:
-            ignored += 1
+            if RESERVED.match(line): malformed += 1
+            else: ignored += 1
             continue
         line = re.sub(r'\x1b\[[0-9;]*m', '', line).rstrip('\r\n')
+        accepted = False
+        for name, pattern in PATTERNS.items():
+            record = pattern.fullmatch(line)
+            if record:
+                values = tuple(map(int, record.groups()))
+                if all(v <= bound for v, bound in zip(values, FORMATS[name][2])):
+                    if name in FAULT_REASONS: faults[name] += 1
+                    else: observations[name].append(values)
+                    accepted = True
+                break
+        if accepted: continue
         match = TRACE.fullmatch(line)
         if match:
             domain, boot, link, rid, event, timestamp = match.groups()
@@ -59,7 +95,8 @@ def analyze(lines):
                 turns[key][event] = int(timestamp)
             continue
         if not re.match(r'^(?:[IWE] \(\d{1,20}\) )?PassportPerf[: ]+', line):
-            ignored += 1
+            if RESERVED.match(line): malformed += 1
+            else: ignored += 1
             continue
         task = re.search(r'\btask=([A-Za-z0-9_.-]{1,32}) cpu_pct=(\d{1,20}) stack_min_bytes=(\d{1,20})\s*$', line)
         cpu = re.search(r'\bstate_start=(\d{1,20}) state_end=(\d{1,20}) cpu_pct=(\d{1,20}) idle_pct=(\d{1,20})\s*$', line)
@@ -90,10 +127,29 @@ def analyze(lines):
             coverage[name] = {'complete': len(latency[name]), 'observed_turns': len(samples)}
     outcomes = {}
     for domain in PAIRS:
-        observations = [events for key, events in turns.items() if key[0] == domain]
-        outcomes[domain] = {event:sum(event in events for events in observations)
+        turn_observations = [events for key, events in turns.items() if key[0] == domain]
+        outcomes[domain] = {event:sum(event in events for events in turn_observations)
                             for event in ('reply_done','cancel_done','no_speech','failure')}
-    return {'outcomes': outcomes, 'schema': 1, 'evidence': 'log observations; no hardware acceptance inferred',
+    writes = observations['write_return']
+    playback = {
+        'write_return_log_observations': len(writes),
+        'max_frames_observed': max((v[1] for v in writes), default=None),
+        'max_samples_observed': max((v[2] for v in writes), default=None),
+        'max_write_us': max((v[3] for v in writes), default=None),
+        'max_gap_us': max((v[4] for v in writes), default=None),
+        'counter_evidence': 'maximum cumulative observation per playback; never summed across logs',
+        'decode_full_log_observations': len(observations['decode_full']),
+        'decode_full_evidence': 'rate-limited log observations; not total queue rejections',
+    }
+    codecs = {}
+    for action in ('release', 'encoder_open', 'decoder_open'):
+        rows = observations[action]
+        if rows:
+            fields = FORMATS[action][1]
+            codecs[action] = {field: summary([v[i] for v in rows]) for i, field in enumerate(fields)}
+            codecs[action]['heap_delta'] = summary([v[1]-v[0] for v in rows])
+            codecs[action]['largest_delta'] = summary([v[3]-v[2] for v in rows])
+    return {'playback': playback, 'codec': codecs, 'fault_counts': faults, 'outcomes': outcomes, 'schema': 1, 'evidence': 'log observations; no hardware acceptance inferred',
             'clock_rule': 'device and backend monotonic clocks are analyzed separately',
             'metrics': {k: summary(v) for k,v in sorted(metrics.items())},
             'task_stack_min_bytes': {k:min(v) for k,v in sorted(stacks.items())},
@@ -116,7 +172,7 @@ def main():
                     if len(chunk) == 16385 and not chunk.endswith('\n'):
                         while tail := stream.readline(16385):
                             if tail.endswith('\n'): break
-                        yield 'x'*16385
+                        yield chunk
                     else: yield chunk
     report=analyze(lines())
     with args.json.open('x') as stream:
