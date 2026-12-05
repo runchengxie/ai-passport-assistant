@@ -150,3 +150,34 @@ int main(){Backlight b;b.SetBrightness(0);assert(b.target_brightness_==0);
  b.SetBrightness(0);b.OnTransitionTimer();assert(b.brightness_==74);
  b.SetBrightness(75);b.OnTransitionTimer();assert(b.brightness_==75);}
 ''')
+
+
+def test_automatic_stop_commits_before_queued_reply_and_discards_encoder_tail(tmp_path):
+    from test_standalone_terminal import ROOT, method
+    source=(ROOT/'firmware/main/local_terminal/runtime.cc').read_text()
+    implementation=method(source,'void Application::HandleAutomaticStop()')
+    compile_run(tmp_path,r'''
+#include "local_terminal/turn_controller.h"
+#include <cassert>
+#include <cstdint>
+struct Settings {Settings(const char*){}bool GetBool(const char*,bool d){return d;}};
+enum class LocalKey {Thinking};const char* LocalText(LocalKey,bool){return "thinking";}
+struct Display {void SetStatus(const char*){}};
+struct Board {Display d;static Board& GetInstance(){static Board b;return b;}Display* GetDisplay(){return &d;}};
+long esp_timer_get_time(){return 1;}enum {kDeviceStateIdle};
+struct Audio {int resets=0;void EnableVoiceProcessing(bool){}void ResetCapture(){++resets;}};
+class Application {public:
+ bool endpoint_requested_=true,automatic_stop_=false;long turn_started_=0;
+ TurnController turn_;Audio audio_service_;void Trace(const char*){}void SetDeviceState(int){}
+ void HandleAutomaticStop();
+};
+''' + implementation+r'''
+int main(){Application a;a.turn_.Start(true);a.HandleAutomaticStop();
+ assert(a.turn_.phase()==TurnPhase::Pending&&a.automatic_stop_&&a.audio_service_.resets==1);
+ assert(a.turn_.BeginReply()); // Queued TTS start must be accepted immediately.
+ a.HandleAutomaticStop();assert(a.audio_service_.resets==1&&a.turn_.CanPlay());
+ Application b;b.turn_.Start(true);b.turn_.Submit(); // Manual stop racing an automatic ack.
+ b.HandleAutomaticStop();assert(b.turn_.phase()==TurnPhase::Pending&&b.audio_service_.resets==1);
+ Application c;c.endpoint_requested_=false;c.turn_.Start(true);c.HandleAutomaticStop();
+ assert(c.turn_.phase()==TurnPhase::Recording&&c.audio_service_.resets==0);}
+''')
