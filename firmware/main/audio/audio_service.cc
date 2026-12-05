@@ -1,6 +1,7 @@
 #include "audio_service.h"
 #include <esp_log.h>
 #include <cstring>
+#include "local_terminal/audio_task_priorities.h"
 #if CONFIG_LOCAL_PERFORMANCE_MONITOR
 #include <esp_heap_caps.h>
 #endif
@@ -129,7 +130,7 @@ void AudioService::Start() {
             audio_service->AudioOutputTask();
             vTaskDelete(NULL);
         },
-        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);
+        "audio_output", 2048 * 2, this, AudioTaskPriorities::kOutput, &audio_output_task_handle_);
 #else
     /* Start the audio input task */
     xTaskCreate(
@@ -147,7 +148,7 @@ void AudioService::Start() {
             audio_service->AudioOutputTask();
             vTaskDelete(NULL);
         },
-        "audio_output", 2048, this, 4, &audio_output_task_handle_);
+        "audio_output", 2048, this, AudioTaskPriorities::kOutput, &audio_output_task_handle_);
 #endif
 
     /* Start the opus codec task */
@@ -157,7 +158,7 @@ void AudioService::Start() {
             audio_service->OpusCodecTask();
             vTaskDelete(NULL);
         },
-        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);
+        "opus_codec", 2048 * 12, this, AudioTaskPriorities::kCodec, &opus_codec_task_handle_);
 }
 
 void AudioService::Stop() {

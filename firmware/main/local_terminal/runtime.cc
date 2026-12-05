@@ -6,6 +6,7 @@
 #include <new>
 #include "assets.h"
 #include "assets/lang_config.h"
+#include "audio_task_priorities.h"
 #include "board.h"
 #include "catalog.h"
 #include "display.h"
@@ -140,7 +141,7 @@ void Application::Dispatch(std::function<void()>&& callback) {
 
 void Application::Run() {
     main_task_ = xTaskGetCurrentTaskHandle();
-    vTaskPrioritySet(nullptr, 10);
+    vTaskPrioritySet(nullptr, AudioTaskPriorities::kMain);
     for (;;) {
         auto bits = xEventGroupWaitBits(events_, kAll, pdTRUE, pdFALSE, portMAX_DELAY);
         if (bits & kOverflow) {

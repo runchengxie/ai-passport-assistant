@@ -66,6 +66,13 @@ void Monitor(void*) {
                             idle += delta;
                             idle_matched = true;
                         }
+                        if (std::strcmp(task.pcTaskName, "lvgl") == 0 ||
+                            std::strcmp(task.pcTaskName, "opus_codec") == 0 ||
+                            std::strcmp(task.pcTaskName, "audio_output") == 0) {
+                            ESP_LOGI("PassportSchedule", "task=%s priority=%u base=%u state=%u",
+                                     task.pcTaskName, unsigned(task.uxCurrentPriority),
+                                     unsigned(task.uxBasePriority), unsigned(task.eCurrentState));
+                        }
                         ESP_LOGI(kTag, "task=%s cpu_pct=%u stack_min_bytes=%u", task.pcTaskName,
                                  RuntimeShare(delta, total), unsigned(task.usStackHighWaterMark));
                         break;
