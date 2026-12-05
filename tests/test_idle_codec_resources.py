@@ -163,3 +163,89 @@ int main(){AudioService a;a.audio_decode_queue_.push_back(1);
  a.audio_decode_queue_.clear();assert(a.Ready());a.codec_release_requested_=false;
  assert(!a.Ready());a.audio_encode_queue_.push_back(1);assert(a.Ready());}
 ''')
+
+
+def test_production_release_ack_handles_concurrent_enqueue_without_blocking_main(tmp_path):
+    text = (ROOT/'firmware/main/audio/audio_service.cc').read_text()
+    gate = method(text, 'bool AudioService::PrepareWakeResources()')
+    eligible = method(text, 'bool AudioService::CanReleaseCodecResourcesLocked() const')
+    release = method(text, 'void AudioService::ReleaseCodecResources()')
+    worker_start = text.index('void AudioService::OpusCodecTask()')
+    branch = method(text[worker_start:],
+                    'if (codec_release_requested_ && CanReleaseCodecResourcesLocked())')
+    compile_run(tmp_path, r'''
+#include <cassert>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <thread>
+#define CONFIG_LOCAL_STANDALONE 1
+std::mutex close_mutex;
+std::condition_variable close_cv;
+bool close_entered=false,allow_close=false;
+int enc_closed=0,dec_closed=0;
+void esp_opus_enc_close(void*) {
+ std::unique_lock<std::mutex> lock(close_mutex);
+ close_entered=true;close_cv.notify_all();
+ close_cv.wait(lock,[]{return allow_close;});
+ ++enc_closed;
+}
+void esp_opus_dec_close(void*) {++dec_closed;}
+class AudioService {public:
+ std::mutex audio_queue_mutex_,decoder_mutex_;std::condition_variable audio_queue_cv_;
+ std::deque<int> audio_encode_queue_,audio_decode_queue_;
+ bool encode_in_flight_=false,decode_in_flight_=false;
+ bool codec_release_requested_=false,codec_resources_released_=false,codec_resources_releasing_=false;
+ void* opus_encoder_=this;void* opus_decoder_=this;
+ struct {std::function<void()> on_send_queue_available;} callbacks_;
+ bool PrepareWakeResources();bool CanReleaseCodecResourcesLocked() const;
+ void ReleaseCodecResources();void WorkerReleaseStep();
+};
+''' + gate + eligible + release + r'''
+void AudioService::WorkerReleaseStep() {
+ // Run exactly one production worker branch, retaining its actual continue.
+ for (int step=0;step<1;++step) {
+  std::unique_lock<std::mutex> lock(audio_queue_mutex_);
+''' + branch + r'''
+ }
+}
+int main() {
+ AudioService a;int callbacks=0;
+ a.callbacks_.on_send_queue_available=[&]{
+  // This locks the queue mutex: completion would deadlock if callback still owned it.
+  assert(!a.PrepareWakeResources());++callbacks;
+ };
+ assert(!a.PrepareWakeResources());
+ std::thread worker([&]{a.WorkerReleaseStep();});
+ {
+  std::unique_lock<std::mutex> lock(close_mutex);
+  assert(close_cv.wait_for(lock,std::chrono::seconds(2),[]{return close_entered;}));
+ }
+ assert(!a.PrepareWakeResources());
+ {
+  // Close is still blocked. Enqueue must acquire this mutex immediately.
+  std::lock_guard<std::mutex> lock(a.audio_queue_mutex_);
+  assert(a.codec_resources_releasing_&&!a.codec_resources_released_);
+  a.audio_encode_queue_.push_back(17);
+ }
+ assert(!a.PrepareWakeResources());
+ {
+  std::lock_guard<std::mutex> lock(close_mutex);allow_close=true;
+ }
+ close_cv.notify_all();worker.join();
+ assert(enc_closed==1&&dec_closed==1&&callbacks==1);
+ {
+  std::lock_guard<std::mutex> lock(a.audio_queue_mutex_);
+  assert(a.codec_resources_released_&&!a.codec_resources_releasing_);
+  assert(a.audio_encode_queue_.front()==17);
+ }
+ assert(!a.PrepareWakeResources()); // acknowledgment cannot hide newly queued work
+ {
+  std::lock_guard<std::mutex> lock(a.audio_queue_mutex_);
+  a.audio_encode_queue_.clear(); // cancellation drains pending work without new handles
+ }
+ assert(a.PrepareWakeResources());
+}
+''')

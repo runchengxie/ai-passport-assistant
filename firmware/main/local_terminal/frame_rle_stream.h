@@ -7,6 +7,7 @@
 // Reader.Byte must be bounded to exactly one WHALE02 color or alpha stream.
 // A false result is sticky, including premature Finish and requests beyond count.
 // Finish is mandatory: it verifies full output and rejects trailing input.
+// Callers must also reject reader I/O errors: Byte(false) alone cannot distinguish EOF.
 template <class Reader, class Value>
 class FrameRleCursor {
     static_assert(std::is_same<Value, uint8_t>::value || std::is_same<Value, uint16_t>::value,
