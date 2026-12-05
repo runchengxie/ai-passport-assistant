@@ -139,6 +139,7 @@ public:
     }
     bool IsAfeWakeWord();
 
+    bool PrepareWakeResources();
     void EnableWakeWordDetection(bool enable);
     void ReleaseWakeWordResources();
     void EnableVoiceProcessing(bool enable);
@@ -196,6 +197,9 @@ private:
         audio_testing_queue_;
     FixedQueue<AudioTask, MAX_ENCODE_TASKS_IN_QUEUE> audio_encode_queue_;
     FixedQueue<AudioTask, MAX_PLAYBACK_TASKS_IN_QUEUE> audio_playback_queue_;
+    bool codec_release_requested_ = false;
+    bool codec_resources_released_ = true;
+    bool codec_resources_releasing_ = false;
     bool encode_in_flight_ = false;
     uint64_t capture_generation_ = 0;
     bool decode_in_flight_ = false;
@@ -225,6 +229,9 @@ private:
     void AudioInputTask();
     void AudioOutputTask();
     void OpusCodecTask();
+    bool EnsureEncoder();
+    bool CanReleaseCodecResourcesLocked() const;
+    void ReleaseCodecResources();
     void PushTaskToEncodeQueue(AudioTaskType type, std::vector<int16_t>&& pcm);
     bool InitializeAudioEngine();
     void SetDecodeSampleRate(int sample_rate, int frame_duration);

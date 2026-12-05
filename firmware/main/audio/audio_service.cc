@@ -1,6 +1,9 @@
 #include "audio_service.h"
 #include <esp_log.h>
 #include <cstring>
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+#include <esp_heap_caps.h>
+#endif
 
 #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
     (esp_ae_rate_cvt_cfg_t) {                                                                \
@@ -34,8 +37,11 @@ AudioService::~AudioService() {
     if (opus_encoder_ != nullptr) {
         esp_opus_enc_close(opus_encoder_);
     }
-    if (opus_decoder_ != nullptr) {
-        esp_opus_dec_close(opus_decoder_);
+    {
+        std::lock_guard<std::mutex> decoder_lock(decoder_mutex_);
+        if (opus_decoder_ != nullptr) {
+            esp_opus_dec_close(opus_decoder_);
+        }
     }
     if (input_resampler_ != nullptr) {
         esp_ae_rate_cvt_close(input_resampler_);
@@ -49,26 +55,10 @@ void AudioService::Initialize(AudioCodec* codec) {
     codec_ = codec;
     codec_->Start();
 
-    esp_opus_dec_cfg_t opus_dec_cfg =
-        OPUS_DEC_CFG(codec->output_sample_rate(), OPUS_FRAME_DURATION_MS);
-    auto ret = esp_opus_dec_open(&opus_dec_cfg, sizeof(esp_opus_dec_cfg_t), &opus_decoder_);
-    if (opus_decoder_ == nullptr) {
-        ESP_LOGE(TAG, "Failed to create audio decoder, error code: %d", ret);
-    } else {
-        decoder_sample_rate_ = codec->output_sample_rate();
-        decoder_duration_ms_ = OPUS_FRAME_DURATION_MS;
-        decoder_frame_size_ = decoder_sample_rate_ / 1000 * OPUS_FRAME_DURATION_MS;
-    }
-    esp_opus_enc_config_t opus_enc_cfg = AS_OPUS_ENC_CONFIG();
-    ret = esp_opus_enc_open(&opus_enc_cfg, sizeof(esp_opus_enc_config_t), &opus_encoder_);
-    if (opus_encoder_ == nullptr) {
-        ESP_LOGE(TAG, "Failed to create audio encoder, error code: %d", ret);
-    } else {
-        encoder_sample_rate_ = 16000;
-        encoder_duration_ms_ = OPUS_FRAME_DURATION_MS;
-        esp_opus_enc_get_frame_size(opus_encoder_, &encoder_frame_size_, &encoder_outbuf_size_);
-        encoder_frame_size_ = encoder_frame_size_ / sizeof(int16_t);
-    }
+#if !CONFIG_LOCAL_STANDALONE
+    SetDecodeSampleRate(codec->output_sample_rate(), OPUS_FRAME_DURATION_MS);
+    EnsureEncoder();
+#endif
 
     if (codec->input_sample_rate() != 16000) {
         esp_ae_rate_cvt_cfg_t input_resampler_cfg = RATE_CVT_CFG(
@@ -386,11 +376,97 @@ void AudioService::AudioOutputTask() {
     ESP_LOGW(TAG, "Audio output task stopped");
 }
 
+bool AudioService::EnsureEncoder() {
+    if (opus_encoder_ != nullptr) {
+        return true;
+    }
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    constexpr auto memory_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const auto heap_before = heap_caps_get_free_size(memory_caps);
+    const auto largest_before = heap_caps_get_largest_free_block(memory_caps);
+#endif
+    esp_opus_enc_config_t config = AS_OPUS_ENC_CONFIG();
+    auto ret = esp_opus_enc_open(&config, sizeof(config), &opus_encoder_);
+    if (ret != ESP_AUDIO_ERR_OK || opus_encoder_ == nullptr) {
+        if (opus_encoder_ != nullptr) {
+            esp_opus_enc_close(opus_encoder_);
+            opus_encoder_ = nullptr;
+        }
+        ESP_LOGE(TAG, "Failed to create audio encoder, error code: %d", ret);
+        return false;
+    }
+    ret = esp_opus_enc_get_frame_size(opus_encoder_, &encoder_frame_size_, &encoder_outbuf_size_);
+    if (ret != ESP_AUDIO_ERR_OK || encoder_frame_size_ <= 0 || encoder_outbuf_size_ <= 0) {
+        esp_opus_enc_close(opus_encoder_);
+        opus_encoder_ = nullptr;
+        ESP_LOGE(TAG, "Invalid encoder frame sizes, error code: %d", ret);
+        return false;
+    }
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    ESP_LOGI("PassportCodec",
+             "action=encoder_open heap_before=%u heap_after=%u largest_before=%u largest_after=%u",
+             static_cast<unsigned>(heap_before),
+             static_cast<unsigned>(heap_caps_get_free_size(memory_caps)),
+             static_cast<unsigned>(largest_before),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(memory_caps)));
+#endif
+    encoder_frame_size_ /= sizeof(int16_t);
+    return true;
+}
+
+bool AudioService::CanReleaseCodecResourcesLocked() const {
+    return audio_encode_queue_.empty() && audio_decode_queue_.empty() && !encode_in_flight_ &&
+           !decode_in_flight_ && !codec_resources_releasing_;
+}
+
+void AudioService::ReleaseCodecResources() {
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    constexpr auto memory_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const auto heap_before = heap_caps_get_free_size(memory_caps);
+    const auto largest_before = heap_caps_get_largest_free_block(memory_caps);
+#endif
+    // Worker ownership prevents new opens until release finishes. Never hold
+    // audio_queue_mutex_ across SDK closes or logging.
+    if (opus_encoder_ != nullptr) {
+        esp_opus_enc_close(opus_encoder_);
+        opus_encoder_ = nullptr;
+    }
+    std::lock_guard<std::mutex> decoder_lock(decoder_mutex_);
+    if (opus_decoder_ != nullptr) {
+        esp_opus_dec_close(opus_decoder_);
+        opus_decoder_ = nullptr;
+    }
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    ESP_LOGI("PassportCodec",
+             "action=release heap_before=%u heap_after=%u largest_before=%u largest_after=%u",
+             static_cast<unsigned>(heap_before),
+             static_cast<unsigned>(heap_caps_get_free_size(memory_caps)),
+             static_cast<unsigned>(largest_before),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(memory_caps)));
+#endif
+}
+
+bool AudioService::PrepareWakeResources() {
+#if CONFIG_LOCAL_STANDALONE
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    if (codec_resources_released_ && CanReleaseCodecResourcesLocked()) {
+        return true;
+    }
+    codec_release_requested_ = true;
+    audio_queue_cv_.notify_all();
+    return false;
+#else
+    return true;
+#endif
+}
+
 void AudioService::OpusCodecTask() {
     while (true) {
         std::unique_lock<std::mutex> lock(audio_queue_mutex_);
         audio_queue_cv_.wait(lock, [this]() {
-            return service_stopped_.load() || !audio_encode_queue_.empty() ||
+            return service_stopped_.load() ||
+                   (codec_release_requested_ && CanReleaseCodecResourcesLocked()) ||
+                   !audio_encode_queue_.empty() ||
                    (!audio_decode_queue_.empty() &&
                     audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE);
         });
@@ -398,12 +474,31 @@ void AudioService::OpusCodecTask() {
             break;
         }
 
+#if CONFIG_LOCAL_STANDALONE
+        if (codec_release_requested_ && CanReleaseCodecResourcesLocked()) {
+            codec_resources_releasing_ = true;
+            codec_release_requested_ = false;
+            lock.unlock();
+            ReleaseCodecResources();
+            lock.lock();
+            codec_resources_released_ = true;
+            codec_resources_releasing_ = false;
+            // Requests posted during close refer to these same released handles.
+            codec_release_requested_ = false;
+            lock.unlock();
+            if (callbacks_.on_send_queue_available) {
+                callbacks_.on_send_queue_available();
+            }
+            continue;
+        }
+#endif
         /* Decode the audio from decode queue */
         if (!audio_decode_queue_.empty() &&
             audio_playback_queue_.size() < MAX_PLAYBACK_TASKS_IN_QUEUE) {
             auto packet = std::move(audio_decode_queue_.front());
             audio_decode_queue_.pop_front();
             decode_in_flight_ = true;
+            codec_resources_released_ = false;
             const uint32_t generation = playback_generation_;
             audio_queue_cv_.notify_all();
             lock.unlock();
@@ -475,6 +570,7 @@ void AudioService::OpusCodecTask() {
             auto task = std::move(audio_encode_queue_.front());
             audio_encode_queue_.pop_front();
             encode_in_flight_ = true;
+            codec_resources_released_ = false;
             const auto generation = capture_generation_;
             audio_queue_cv_.notify_all();
             lock.unlock();
@@ -484,7 +580,7 @@ void AudioService::OpusCodecTask() {
             packet->sample_rate = 16000;
             packet->timestamp = task.timestamp;
 
-            if (opus_encoder_ != nullptr && task.pcm.size() == encoder_frame_size_) {
+            if (EnsureEncoder() && task.pcm.size() == encoder_frame_size_) {
                 packet->payload.resize(encoder_outbuf_size_);
                 esp_audio_enc_in_frame_t in = {
                     .buffer = (uint8_t*)(task.pcm.data()),
@@ -547,21 +643,38 @@ void AudioService::OpusCodecTask() {
 }
 
 void AudioService::SetDecodeSampleRate(int sample_rate, int frame_duration) {
-    if (decoder_sample_rate_ == sample_rate && decoder_duration_ms_ == frame_duration) {
+    std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
+    if (opus_decoder_ != nullptr && decoder_sample_rate_ == sample_rate &&
+        decoder_duration_ms_ == frame_duration) {
         return;
     }
-    std::unique_lock<std::mutex> decoder_lock(decoder_mutex_);
     if (opus_decoder_ != nullptr) {
         esp_opus_dec_close(opus_decoder_);
         opus_decoder_ = nullptr;
     }
-    decoder_lock.unlock();
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    constexpr auto memory_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const auto heap_before = heap_caps_get_free_size(memory_caps);
+    const auto largest_before = heap_caps_get_largest_free_block(memory_caps);
+#endif
     esp_opus_dec_cfg_t opus_dec_cfg = OPUS_DEC_CFG(sample_rate, frame_duration);
     auto ret = esp_opus_dec_open(&opus_dec_cfg, sizeof(esp_opus_dec_cfg_t), &opus_decoder_);
-    if (opus_decoder_ == nullptr) {
+    if (ret != ESP_AUDIO_ERR_OK || opus_decoder_ == nullptr) {
+        if (opus_decoder_ != nullptr) {
+            esp_opus_dec_close(opus_decoder_);
+            opus_decoder_ = nullptr;
+        }
         ESP_LOGE(TAG, "Failed to create audio decoder, error code: %d", ret);
         return;
     }
+#if CONFIG_LOCAL_PERFORMANCE_MONITOR
+    ESP_LOGI("PassportCodec",
+             "action=decoder_open heap_before=%u heap_after=%u largest_before=%u largest_after=%u",
+             static_cast<unsigned>(heap_before),
+             static_cast<unsigned>(heap_caps_get_free_size(memory_caps)),
+             static_cast<unsigned>(largest_before),
+             static_cast<unsigned>(heap_caps_get_largest_free_block(memory_caps)));
+#endif
     decoder_sample_rate_ = sample_rate;
     decoder_duration_ms_ = frame_duration;
     decoder_frame_size_ = decoder_sample_rate_ / 1000 * frame_duration;

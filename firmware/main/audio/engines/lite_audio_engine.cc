@@ -16,7 +16,9 @@ bool LiteAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
     codec_ = codec;
     models_list_ = models_list;
     frame_samples_ = frame_duration_ms * 16000 / 1000;
+#if !CONFIG_LOCAL_STANDALONE
     output_buffer_.reserve(frame_samples_);
+#endif
 
     should_have_wake_word_ = models_list != nullptr &&
                              esp_srmodel_filter(models_list, ESP_WN_PREFIX, nullptr) != nullptr;
@@ -64,10 +66,16 @@ void LiteAudioEngine::EnableWakeWordDetection(bool enable) {
 }
 
 void LiteAudioEngine::EnableVoiceProcessing(bool enable) {
+    std::lock_guard<std::mutex> lock(output_mutex_);
     voice_processing_enabled_ = enable;
-    if (!enable) {
-        std::lock_guard<std::mutex> lock(output_mutex_);
+    if (enable) {
+        output_buffer_.reserve(frame_samples_);
+    } else {
+#if CONFIG_LOCAL_STANDALONE
+        std::vector<int16_t>().swap(output_buffer_);
+#else
         output_buffer_.clear();
+#endif
     }
 }
 
@@ -176,6 +184,9 @@ void LiteAudioEngine::OutputRawAudio(const std::vector<int16_t>& data) {
     }
 
     std::lock_guard<std::mutex> lock(output_mutex_);
+    if (!voice_processing_enabled_) {
+        return;
+    }
     const size_t channels = codec_->input_channels();
     if (channels <= 1) {
         output_buffer_.insert(output_buffer_.end(), data.begin(), data.end());

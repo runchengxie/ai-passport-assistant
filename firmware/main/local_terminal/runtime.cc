@@ -656,6 +656,10 @@ void Application::UpdateWake() {
         if (!audio_service_.IsAudioProcessorRunning())
             audio_service_.ReleaseWakeWordResources();
     } else if (!audio_service_.IsWakeWordRunning() && !armed_wake_token_.load()) {
+        // Let the codec worker release unused handles before allocating WakeNet.
+        // Its completion posts normal work; main never waits for the SDK closes.
+        if (!audio_service_.PrepareWakeResources())
+            return;
         if (++next_wake_token_ == 0)
             ++next_wake_token_;
         armed_wake_token_ = next_wake_token_;
