@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
             auto expected = screen;
             lv_obj_delete(image);
             last_view = {f,  ReadBacking,  size,        off + 4,
-                         cb, off + 4 + cb, len - 4 - cb};
+                         cb, off + 4 + cb, len - 4 - cb, true};
             Require(bounded_whale::SetFrame(last_view));
             image = lv_image_create(root);
             lv_image_set_src(image, bounded_whale::Source());
@@ -169,7 +169,14 @@ int main(int argc, char **argv) {
             lv_obj_set_pos(image, origin.x, origin.y);
             lv_obj_set_style_image_opa(image, opacity, 0);
             lv_obj_invalidate(root);
+            const auto validation_before = bounded_whale::Statistics().validation_attempts;
             lv_refr_now(display);
+            Require(bounded_whale::Statistics().validation_attempts == validation_before + 1);
+            if (index == 0) {
+              lv_obj_invalidate(root);
+              lv_refr_now(display);
+              Require(bounded_whale::Statistics().validation_attempts == validation_before + 1);
+            }
             if (expected != screen) {
               size_t differences = 0;
               for (size_t i = 0; i < screen.size(); ++i) {
@@ -192,6 +199,20 @@ int main(int argc, char **argv) {
         }
       }
     }
+    auto mutable_view = last_view;
+    mutable_view.immutable_backing = false;
+    Require(bounded_whale::SetFrame(mutable_view));
+    auto *mutable_image = lv_image_create(root);
+    lv_image_set_src(mutable_image, bounded_whale::Source());
+    lv_image_set_scale(mutable_image, 384);
+    auto before_mutable = bounded_whale::Statistics();
+    lv_obj_invalidate(root);
+    lv_refr_now(display);
+    auto after_mutable = bounded_whale::Statistics();
+    Require(after_mutable.validation_attempts - before_mutable.validation_attempts ==
+            after_mutable.tasks - before_mutable.tasks);
+    Require(after_mutable.validation_attempts > before_mutable.validation_attempts + 1);
+    lv_obj_delete(mutable_image);
     auto blank_scene = [&](int scale) {
       auto *image = lv_image_create(root);
       lv_image_set_src(image, bounded_whale::Source());
@@ -208,7 +229,9 @@ int main(int argc, char **argv) {
     auto truncated = last_view;
     truncated.alpha_bytes = 1;
     Require(bounded_whale::SetFrame(truncated));
+    const auto before_invalid = bounded_whale::Statistics().validation_attempts;
     blank_scene(384);
+    Require(bounded_whale::Statistics().validation_attempts == before_invalid + 1);
     auto failed = last_view;
     failed.read = FailBacking;
     Require(bounded_whale::SetFrame(failed));
@@ -252,13 +275,13 @@ int main(int argc, char **argv) {
         "true,"
         "\"lease_checks\":%zu,\"static_workspace_bytes\":%zu,\"draw_total_us\":"
         "%llu,"
-        "\"draw_max_us\":%llu,\"source_bytes\":%llu,\"source_reads\":%llu}\n",
+        "\"draw_max_us\":%llu,\"source_bytes\":%llu,\"source_reads\":%llu,\"validation_attempts\":%zu}\n",
         count, comparisons, pixels, stats.tasks, stats.blank, flushes,
         lease_checks, bounded_whale::WorkspaceBytes(),
         static_cast<unsigned long long>(stats.draw_total_us),
         static_cast<unsigned long long>(stats.draw_max_us),
         static_cast<unsigned long long>(stats.source_bytes),
-        static_cast<unsigned long long>(stats.source_reads));
+        static_cast<unsigned long long>(stats.source_reads), stats.validation_attempts);
   } catch (const std::exception &e) {
     fprintf(stderr, "%s\n", e.what());
     return 1;
