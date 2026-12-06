@@ -4,6 +4,8 @@
 
 Route B has replaced the generic application framework, but it has not eliminated the remaining audio/UI costs. The next implemented optimization is **standalone codec lifetime management**: release unused Opus handles before rearming WakeNet, and recreate them on the codec worker when audio work arrives. Keep the working LVGL renderer, full alpha animation and codec stack until measurements justify further changes.
 
+Current follow-up: [input scratch reuse, exact sampled renderer proof and multi-hour observations](deep-runtime-lab.md).
+
 ## Evidence and current scope
 
 The pre-optimization standalone WakeNet device logs recorded a minimum free internal heap of **13,996 bytes** and a largest free block as small as **7,680 bytes**. These are observations during a small mixed interaction sample, not guaranteed worst-case or steady-state limits. The 24,576-byte Opus task stack reached a minimum remaining watermark of **4,740 bytes** (19,836 bytes used). Reducing it to 16 KiB would undercut observed usage.
