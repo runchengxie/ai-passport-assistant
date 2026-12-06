@@ -130,3 +130,16 @@ Reproduce with `python tools/lvgl_custom_draw_probe.py --lvgl "$PINNED_LVGL"
 `LVGL_CUSTOM_DRAW_PROBE_BINARY` to its `probe` for pytest. The report records
 vendor-tree, harness, runner and config hashes. GCC reports one existing vendor
 `lv_string_clib.c` const-discard warning; vendor sources are unchanged.
+
+## Opt-in draw unit now connected to the scene
+
+The later investigation delivers a working alternative to both rejected hooks:
+`CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT` (default off) registers a dedicated
+synchronous draw unit and keeps native96×112/scale384 image task geometry.
+The real200-frame host experiment matches410 complete scenes/17,633,280 pixels;
+the actual scene's default/experimental four-mode outputs also match. Static
+workspace owns the readers/cache/output row; source leases prevent updates while
+tasks use the view. The normal firmware still retains its full source buffer.
+See [bounded renderer acceptance](bounded-whale-renderer.md) for source lifetime,
+unsupported paths, repeated Flash validation costs, diagnostics and remaining C3
+acceptance. Host allocation evidence is not a target RAM/timing claim.

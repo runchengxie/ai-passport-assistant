@@ -13,3 +13,12 @@ OK/27 skipped. No production activation, full whale dispatch or target claim.
 
 Next: private synchronous draw-unit ownership with proprietary format and
 original-transform metadata, exact full whale/pivot/alpha tests, then target gates.
+
+Completed continuation: dedicated checked proprietary draw unit; original native
+geometry and pinned strip partition; static cache/output-row workspace; gated
+CMake/Kconfig and actual scene/Flash view path; single-owner lease/retry/release;
+checked initial unit allocation, stop/deinit; timing/I/O counters. Actual pack:
+200 frames,410 scenes,17,633,280 pixels equal. Actual scene default/opt-in four-mode
+outputs equal; primary full-source allocation1 vs0 on host, safe second-scene
+fallback and deletion/rebind. C3 build/review and physical acceptance belong to
+the parent integration task; default remains off.

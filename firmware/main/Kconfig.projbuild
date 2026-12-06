@@ -14,6 +14,17 @@ config LOCAL_STANDALONE
         Use the local controller and application entry point, excluding vendor
         activation, OTA, MCP, MQTT and notifications. Shares proven board services.
 
+config AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
+    bool "Bounded whale draw unit (acceptance experiment)"
+    depends on LOCAL_STANDALONE && IDF_TARGET_ESP32C3
+    default n
+    help
+        Use a checked Flash row reader and pinned LVGL9.5.0 synchronous draw unit
+        instead of the full decoded whale source. Requires LV_OS_NONE, one SW
+        unit and no assembly renderer. Unsupported rendering properties blank.
+        Experimental: validate stack, rendering time and audio concurrency before
+        considering normal use. Ordinary images retain the stock renderer.
+
 config LOCAL_USB_TRANSPORT
     bool "USB Serial/JTAG local transport (experimental)"
     depends on LOCAL_STANDALONE && ESP_CONSOLE_NONE

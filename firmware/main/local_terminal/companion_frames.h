@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include "bounded_whale_draw.h"
 #include "frame_rle.h"
 
 class CompanionFrames {
@@ -91,6 +92,41 @@ public:
         size_ = size;
         return true;
     }
+#if defined(CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT) && \
+    CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
+    bool View(unsigned mode, unsigned frame, bounded_whale::FrameView& view) const {
+        view = {};
+        if (!partition_ || !frames_ || mode >= 4)
+            return false;
+        uint8_t entry[8]{}, length[4]{};
+        const auto index = mode * frames_ + frame % frames_;
+        if (esp_partition_read(partition_, pack_offset_ + 32 + index * 8, entry, sizeof(entry)) !=
+            ESP_OK)
+            return false;
+        const auto offset = U32(entry), bytes = U32(entry + 4);
+        if (offset < 32 + uint32_t(frames_) * 4 * 8 || offset > size_ || bytes < 6 ||
+            bytes > kWidth * kHeight * 4 || bytes > size_ - offset)
+            return false;
+        const size_t begin = pack_offset_ + offset;
+        if (esp_partition_read(partition_, begin, length, sizeof(length)) != ESP_OK)
+            return false;
+        const auto colors = U32(length);
+        if (!colors || colors >= bytes - 4)
+            return false;
+        view = {partition_,
+                [](const void* context, size_t at, void* output, size_t size) {
+                    const auto* p = static_cast<const esp_partition_t*>(context);
+                    return at <= p->size && size <= p->size - at &&
+                           esp_partition_read(p, at, output, size) == ESP_OK;
+                },
+                partition_->size,
+                begin + 4,
+                colors,
+                begin + 4 + colors,
+                bytes - 4 - colors};
+        return true;
+    }
+#endif
     bool Load(unsigned mode, unsigned frame, uint16_t* pixels, uint8_t* alpha) {
         if (!partition_ || !frames_ || mode >= 4)
             return false;
