@@ -19,3 +19,5 @@ Malformed/trailing streams, out-of-window coordinates, sticky errors, cursor own
 Ruling: retain the full production source buffer until hook and target gates pass — a tiny opaque token must never reach a stock pixel-read path; costs retaining32,256 bytes in the current normal firmware.
 
 Checked cache tests:18 targeted tests passed with the generated pinned binary;200frames/154,848,000 composed pixels equal. Host workspace1280 bytes; C3 no-exceptions template instantiation with stub reader produced1188-byte workspace declarations. No production renderer activation or target heap/CPU claim.
+
+Final review: no critical/important findings. Final: minor (deferred): fresh-cache x==Width/y==Height tests and an independent in-bounds read-after-Finish assertion are not yet isolated; current invalid-x assertion follows Finish. Code checks these guards; clipped-pixel/malformed-stream cases pass.
