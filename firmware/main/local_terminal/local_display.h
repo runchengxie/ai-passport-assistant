@@ -12,6 +12,7 @@
 
 class LocalDisplay : public SpiLcdDisplay {
     bool zh_ = false, menu_ = false, has_reply_ = false, transient_hint_ = false;
+    bool power_save_ = false;
     int selection_ = 0;
     std::string last_status_;
     CompanionPhase phase_ = CompanionPhase::Idle;
@@ -30,8 +31,9 @@ class LocalDisplay : public SpiLcdDisplay {
         lv_obj_set_style_border_width(bottom_bar_, 1, 0);
         lv_obj_set_style_border_color(bottom_bar_, lv_color_hex(0xcfdfed), 0);
         lv_obj_set_size(chat_message_label_, 206, menu_ ? 148 : 54);
-        lv_label_set_long_mode(chat_message_label_,
-                               menu_ ? LV_LABEL_LONG_CLIP : LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_label_set_long_mode(chat_message_label_, (menu_ || power_save_)
+                                                        ? LV_LABEL_LONG_CLIP
+                                                        : LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_align(chat_message_label_, LV_ALIGN_TOP_LEFT, 0, 0);
         lv_obj_set_style_text_align(chat_message_label_, LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_style_text_color(chat_message_label_, lv_color_hex(0x294461), 0);
@@ -113,6 +115,8 @@ public:
 #if CONFIG_LOCAL_STANDALONE
     void SetPowerSaveMode(bool enabled) override {
         DisplayLockGuard lock(this);
+        power_save_ = enabled;
+        PlaceSubtitle();
         if (scene_)
             scene_->Visible(!enabled && !menu_);
     }

@@ -51,7 +51,7 @@ void lv_obj_set_style_text_align(...){}void lv_obj_set_style_text_color(...){}
 int lv_color_hex(int n){return n;}
 void lv_label_set_long_mode(void*,int m){mode=m;}
 class LocalDisplay {public:
- void* bottom_bar_=(void*)1;void* chat_message_label_=(void*)2;bool menu_=true;
+ void* bottom_bar_=(void*)1;void* chat_message_label_=(void*)2;bool menu_=true,power_save_=false;
  void PlaceSubtitle();
 };
 ''' + place+r'''
