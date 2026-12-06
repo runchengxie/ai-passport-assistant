@@ -2,7 +2,8 @@
 
 [简体中文](display-sleep.zh-CN.md)
 
-A long reply can leave a circular subtitle animation running after the backlight
+Subtitles now pause while the screen sleeps and resume on wake; the owner verified
+a 108-character fixture on the device. Previously, a long reply could leave a circular subtitle animation running after the backlight
 turns off. The scene sleep hook previously paused only the whale. An ordinary
 Wi-Fi device observation with the preserved 30-second timeout and owner-confirmed
 black screen still showed about 40% LVGL task CPU several minutes after a reply.
@@ -31,6 +32,42 @@ Set `LVGL_TEST_ROOT` to the pinned LVGL source and `LVGL_TEST_LIBRARY_DIR` to a
 python -m pytest -q tests/test_display_sleep.py tests/test_static_menu.py
 ```
 
-Without these inputs the real-LVGL case is explicitly skipped. Device CPU,
-backlight and post-wake conversation checks remain required before claiming
-physical acceptance. No battery-life gain follows from a host animation test.
+Without these inputs the real-LVGL case is explicitly skipped. The device display
+checks below passed; a matched steady sleep CPU comparison and post-final-restore
+conversation are not inferred. No battery-life gain follows from a host animation test.
+
+## Device result, 2026-12-06
+
+Source `3405c93` was merged in PR34 (`bab25dc`). All 423 host cases passed with
+the actual-LVGL probes enabled; the vendor suite ran 83 tests with 27 skips. The
+ordinary WakeNet C3 application is 2,350,784 bytes, 32 bytes above the previous
+ordinary build. Assets are byte-identical and the bounded renderer remains off.
+A fresh full 8 MiB backup/readback preceded app-only installation; boot regions,
+partition table, NVS and CardID matched before boot.
+
+The first request for a 100-character story produced only a short live answer.
+The current backend prompt requests one short sentence, capped at 25 characters
+when search capability is enabled (40 without it), so that was an unsuitable
+long-subtitle fixture. The first offline test window then expired without a
+request; it is not counted as a failed firmware test. A reopened offline test
+sent a fixed 108-character subtitle and prerecorded audio. One completed reply
+was retained, and the owner confirmed the long text appeared, the screen slept
+after about 30 seconds and both subtitle and whale returned normally on wake.
+
+Before any long reply, cold sleep samples reported LVGL 0% and total CPU
+51–53%. After the long fixture ended at 47.504 seconds, awake samples were
+98–99% total and about 45% LVGL. At 81.374 seconds the transition sample was
+70% total / 18% LVGL, then the owner woke the screen before a steady sleep
+interval was sampled. Do not describe this as a measured 99-to-52% improvement
+after a long reply. Exact steady CPU reduction remains unquantified; original
+and fixed reply contents also differ. No power/battery result is claimed.
+
+The temporary fixture was stopped and the original live service verified active;
+provider, voice and persistent configuration were not modified. No additional
+live turn after this final restore was requested. Raw logs, backups and numeric
+reports remain outside Git under `physical-acceptance-20261206`.
+
+Existing scope limit: arbitrary out-of-order `InitializeCompanion`/`CloseMenu`
+scene visibility was not expanded in this subtitle fix. Normal runtime ordering
+wakes the screen before opening menus; the regression does not replace a test
+of every initialization/menu lifecycle.

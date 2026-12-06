@@ -35,3 +35,7 @@ The later source-verified 6bc8ce9 diagnostic app enabled optional integrity prob
 See [USB details](usb-transport.md), [runtime experiments](deep-runtime-lab.md), [performance](performance-analysis.md) and [recovery](recovery.md). Raw logs, backups, credentials and device identity stay outside the repository.
 
 Self-trained wake-word work is deferred at the owner's request; no official wake-word request has been submitted.
+
+## Screen-off subtitle check
+
+The [subtitle sleep fix](display-sleep.md) is installed. The owner confirmed a fixed 108-character subtitle, approximately 30-second screen sleep and normal text/whale restoration on wake. The original live service is restored and temporary fixtures are stopped. Exact steady sleep CPU reduction and power remain unquantified.
