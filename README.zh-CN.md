@@ -31,3 +31,5 @@
 [专用固件内存优化与流式渲染实验](docs/performance-analysis.zh-CN.md)
 
 [优化与验证进展](docs/optimization-follow-up.zh-CN.md)
+
+[USB 桥接实验](docs/usb-transport.zh-CN.md) · [社区参考与界面方案](docs/community-reference.zh-CN.md)

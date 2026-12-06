@@ -31,3 +31,5 @@ Owner-authored code is [MIT licensed](LICENSE). Imported components retain their
 [Dedicated firmware memory work and streaming-renderer experiment](docs/performance-analysis.md)
 
 [Optimization and validation follow-up](docs/optimization-follow-up.md)
+
+[Experimental USB bridge](docs/usb-transport.md) · [Community references and interface proposal](docs/community-reference.md)
