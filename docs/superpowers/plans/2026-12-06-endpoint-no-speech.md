@@ -13,7 +13,14 @@ Count the configured minimum voiced duration within a sliding window twice that 
 
 - [x] Regression accepts four voiced frames, one quiet frame, then three voiced frames; old algorithm fails.
 - [x] Reject silence, subthreshold audio, four-frame impulse and widely spaced noise.
-- [ ] Controlled candidate device test: natural phrase succeeds; silence remains rejected.
+- [x] Controlled candidate device test: natural phrase succeeds; silence remains rejected.
 - [ ] Full regressions, independent review, exact-head PR/main checks, merge, stable backend deployment, live acceptance and task-only cleanup.
 
 Temporary offline test servers restore the authorized live service on exit. Production releases must use merged source and stable DATA_ROOT release directories. Do not change model/voice configuration or auto-submit paid retries.
+
+
+## Acceptance record
+
+The owner confirmed both controlled cases: a normal short phrase received the fixed offline reply, while silence returned no-speech. Candidate numeric logs show a completed reply and an independent silent turn with zero frames above threshold (maximum RMS148). This is a small physical sample, not a recognition-accuracy or false-positive-rate benchmark. The failing baseline natural phrase had12 above-threshold frames but only240ms maximum continuous speech; the synthetic interrupted-phrase regression reproduces that failure and passes with the bounded window.
+
+304 full host tests passed; vendor83 run/27 skipped passed. Independent review found no blocking issues. The candidate correction is backend-only and requires no device flash. Exact-head/current-target CI, merge and stable backend health are recorded in the PR and external deployment manifest; no provider/model/voice configuration is changed.

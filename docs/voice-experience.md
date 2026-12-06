@@ -74,3 +74,5 @@ PR #12 was originally validated without a serial badge. During later device brin
 
 
 On 2026-12-06, a controlled device experiment reproduced a natural short phrase being rejected despite 720 ms above the450 RMS threshold, because its longest consecutive run was240 ms. The bounded onset window fixes that specific failure without reducing the volume threshold or changing900 ms trailing silence/8-second no-speech timeout. Validation and source records are in [the correction plan](superpowers/plans/2026-12-06-endpoint-no-speech.md); quiet/noisy distance-dependent accuracy remains a separate measurement.
+
+The owner subsequently confirmed normal short speech receives the controlled offline reply and silence is still rejected. This paired physical check is not a broad quiet/noisy recognition benchmark.
