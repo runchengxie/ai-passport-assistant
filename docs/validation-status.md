@@ -27,7 +27,7 @@ The later source-verified 6bc8ce9 diagnostic app enabled optional integrity prob
 
 ## Remaining work
 
-- Full bounded-renderer decoder/draw-hook lifecycle and target acceptance. The checked row cache passes the pinned pixel matrix, but the normal source frame still occupies 32,256 bytes.
+- The [opt-in bounded renderer](bounded-whale-renderer.md) now has real scene/lifecycle integration, exact host pixels and C3 ON/OFF builds. Default rendering still allocates the 32,256-byte source. Physical heap/stack, draw timing and audio acceptance remain open.
 - Extended stress, physical unplug/replug, power measurements and battery life.
 - A compatible WakeNet9s model for “你好肥鱼”. The current installed wake word remains “你好小智”; no training request or purchase has been submitted.
 

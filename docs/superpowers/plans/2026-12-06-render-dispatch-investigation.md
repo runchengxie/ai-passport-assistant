@@ -22,3 +22,5 @@ checked initial unit allocation, stop/deinit; timing/I/O counters. Actual pack:
 outputs equal; primary full-source allocation1 vs0 on host, safe second-scene
 fallback and deletion/rebind. C3 build/review and physical acceptance belong to
 the parent integration task; default remains off.
+
+Coordinator integration validation: exact-source 4135f4d C3 linked builds passed both ON and OFF. App bytes2,355,696/2,350,752; linkedDRAM109,486/107,734. Static module data/BSS symbols1,750bytes. A first C3 build failed on host/target integer template mismatch; explicitint32_t fix was independently re-reviewed, actual C3 TU and full linked build then passed. Main was unchanged since merged70170d9. Final full host suite422passed without skips, vendor83run/27skipped; fresh review has no remaining findings. Experiment stays defaultoff and has not been installed on the device; physical acceptance remains pending.

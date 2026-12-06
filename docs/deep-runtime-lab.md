@@ -2,7 +2,7 @@
 
 [简体中文](deep-runtime-lab.zh-CN.md)
 
-The input task's short PCM scratch buffer reuse is integrated. The bounded whale renderer now has a default-off scene/draw-unit experiment with exact actual-LVGL host output; C3 stack, heap, timing and audio acceptance remain open. The retained serial record supplies multi-hour mostly-idle observations, not a complete interactive stress or power test.
+Task-owned input PCM reuse is already merged. A [default-off bounded renderer](bounded-whale-renderer.md) now connects the real scene to a checked Flash draw unit: exact host scenes and both C3 configurations compile successfully. Default rendering retains the full source buffer; target heap, timing and audio acceptance remain open. Earlier multi-hour logs are mostly-idle observations, not a complete interactive stress or power test.
 
 ## Audio: reduce allocation churn without transferring ownership
 

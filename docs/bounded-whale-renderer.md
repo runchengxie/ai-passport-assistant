@@ -68,6 +68,19 @@ Reports retain source, vendor tree, library, config and pack hashes, host timing
 static workspace size and compiler stack-usage files under the task's external
 experiment directory. Host workspace/stack sizes are not C3 measurements.
 
+## C3 build evidence
+
+Both configurations compiled from the same source revision with the normal WakeNet model and diagnostics off:
+
+| Configuration | Application bytes | Linked DRAM reported by ESP-IDF |
+|---|---:|---:|
+| Ordinary, experiment off | 2,350,752 | 107,734 |
+| Bounded experiment on | 2,355,696 | 109,486 |
+
+The experimental module's data/BSS symbols total 1,750 bytes (the whole linked DRAM difference is 1,752 bytes with alignment). This is static reservation, not runtime heap. The 32,256-byte full source allocation is omitted only after the primary scene successfully acquires the adapter; unavailable adapters and second scenes use the fallback. Actual free-heap gain must still be measured on hardware. Assets remain identical and no partition change is needed.
+
+The RISC-V build exposed a host/target `int32_t` template mismatch; explicit signed 32-bit strip arithmetic fixed it and the full pixel matrix stayed equal. C3 compiler frames are 272 bytes for dispatch and 320 bytes for each channel-validation function. These are individual frames, not a complete call-chain bound or runtime stack high-water mark. Physical draw time, Flash I/O load, visual output and audio concurrency remain unaccepted; the experiment stays off by default.
+
 ## Reproduction and acceptance
 
 First run the custom-draw tool with `--lvgl` and a new `--output-dir`. Run the
