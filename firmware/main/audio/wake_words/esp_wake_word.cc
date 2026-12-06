@@ -1,6 +1,6 @@
 #include "esp_wake_word.h"
 #include <esp_log.h>
-
+#include "local_terminal/heap_checks.h"
 
 #define TAG "EspWakeWord"
 
@@ -9,10 +9,14 @@ EspWakeWord::EspWakeWord() {
 
 EspWakeWord::~EspWakeWord() {
     if (wakenet_data_ != nullptr) {
+        LocalHeapChecks::Check(LocalHeapChecks::Stage::WakeNetBeforeDestroy);
         wakenet_iface_->destroy(wakenet_data_);
+        LocalHeapChecks::Check(LocalHeapChecks::Stage::WakeNetAfterDestroy);
     }
     if (owns_models_ && wakenet_model_ != nullptr) {
+        LocalHeapChecks::Check(LocalHeapChecks::Stage::ModelBeforeDeinit);
         esp_srmodel_deinit(wakenet_model_);
+        LocalHeapChecks::Check(LocalHeapChecks::Stage::ModelAfterDeinit);
     }
 }
 
@@ -20,7 +24,9 @@ bool EspWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) {
     codec_ = codec;
 
     if (models_list == nullptr) {
+        LocalHeapChecks::Check(LocalHeapChecks::Stage::ModelBeforeInit);
         wakenet_model_ = esp_srmodel_init("model");
+        LocalHeapChecks::Check(LocalHeapChecks::Stage::ModelAfterInit);
         owns_models_ = wakenet_model_ != nullptr;
     } else {
         wakenet_model_ = models_list;
@@ -34,7 +40,7 @@ bool EspWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) {
         ESP_LOGE(TAG, "No model found");
         return false;
     }
-    char *model_name = esp_srmodel_filter(wakenet_model_, ESP_WN_PREFIX, nullptr);
+    char* model_name = esp_srmodel_filter(wakenet_model_, ESP_WN_PREFIX, nullptr);
     if (model_name == nullptr) {
         ESP_LOGE(TAG, "No WakeNet model found");
         return false;
@@ -44,7 +50,9 @@ bool EspWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list) {
         ESP_LOGE(TAG, "No WakeNet interface found for %s", model_name);
         return false;
     }
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::WakeNetBeforeCreate);
     wakenet_data_ = wakenet_iface_->create(model_name, DET_MODE_95);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::WakeNetAfterCreate);
     if (wakenet_data_ == nullptr) {
         ESP_LOGE(TAG, "Failed to create WakeNet model %s", model_name);
         return false;
