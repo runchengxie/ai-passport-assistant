@@ -1,0 +1,177 @@
+import asyncio
+import os
+import pty
+import termios
+import pytest
+from websockets.asyncio.server import serve
+from passport_assistant.usb_bridge import bridge
+from passport_assistant.usb_wire import Decoder, encode
+
+@pytest.mark.asyncio
+async def test_pty_roundtrip_and_remote_close_restores_port():
+    master,slave=pty.openpty();port=os.ttyname(slave);before=termios.tcgetattr(slave)
+    received=[];ready=asyncio.Event()
+    async def handler(ws):
+        ready.set()
+        received.extend([await ws.recv(),await ws.recv()])
+        await ws.send('{"type":"tts","state":"start"}')
+        await ws.send(b'fixed-opus')
+        await asyncio.sleep(.05)
+    try:
+        async with serve(handler,'127.0.0.1',0) as server:
+            endpoint=f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/xiaozhi/v1/'
+            task=asyncio.create_task(bridge(port,endpoint,'test-token'))
+            await asyncio.wait_for(ready.wait(),2)
+            wire=encode('{"type":"hello"}')+encode(b'capture')
+            os.write(master,wire[:9]);os.write(master,wire[9:])
+            await asyncio.wait_for(task,3)
+            os.set_blocking(master,False)
+            output=os.read(master,8192)
+            assert Decoder().feed(output)==['{"type":"tts","state":"start"}',b'fixed-opus']
+            assert received==['{"type":"hello"}',b'capture']
+            assert termios.tcgetattr(slave)==before
+    finally:
+        os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_handshake_failure_restores_serial():
+    master,slave=pty.openpty();before=termios.tcgetattr(slave)
+    async def reject(connection,request):return connection.respond(401,'Denied')
+    try:
+        async with serve(lambda ws:None,'127.0.0.1',0,process_request=reject) as server:
+            with pytest.raises(Exception):
+                await bridge(os.ttyname(slave),f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}','test')
+            assert termios.tcgetattr(slave)==before
+    finally:os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_existing_session_turn_ids_cancel_and_retry_over_usb():
+    import json
+    from passport_assistant.server import serve as backend_serve
+    from passport_assistant.config import Config
+    from passport_assistant.turn_protocol import encode_audio, decode_audio
+    from test_protocol import HELLO
+    from test_auth import TOKEN
+    class Provider:
+        def __init__(self):self.calls=0;self.waiting=asyncio.Event()
+        async def respond(self,session):
+            self.calls+=1
+            if self.calls==1:
+                self.waiting.set();await asyncio.sleep(20)
+            yield {'type':'tts','state':'start'}
+            yield b'fixed-reply'
+            yield {'type':'tts','state':'stop'}
+    provider=Provider();master,slave=pty.openpty();os.set_blocking(master,False)
+    decoder=Decoder();pending=[]
+    async def receive():
+        async with asyncio.timeout(3):
+            while not pending:
+                try:pending.extend(decoder.feed(os.read(master,256)))
+                except BlockingIOError:await asyncio.sleep(.001)
+            return pending.pop(0)
+    def send(message):os.write(master,encode(json.dumps(message) if isinstance(message,dict) else message))
+    try:
+        async with backend_serve(Config('127.0.0.1',0,TOKEN),provider) as server:
+            uri=f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/xiaozhi/v1/'
+            task=asyncio.create_task(bridge(os.ttyname(slave),uri,TOKEN))
+            await asyncio.sleep(.05)
+            send({**HELLO,'features':{'turn_ids':True}})
+            assert json.loads(await receive())['features']['turn_ids']
+            def submit(n):
+                send({'type':'listen','state':'start','request_id':n})
+                send(encode_audio(n,b'abc'))
+                send({'type':'listen','state':'stop','request_id':n})
+            submit(1);await asyncio.wait_for(provider.waiting.wait(),2)
+            send({'type':'abort','request_id':1})
+            ack=json.loads(await receive());assert ack['cancelled'] and ack['request_id']==1
+            send(encode_audio(1,b'late'))
+            submit(2);audio=[]
+            while True:
+                message=await receive()
+                if isinstance(message,bytes):audio.append(decode_audio(message))
+                else:
+                    event=json.loads(message);assert event['request_id']==2
+                    if event.get('state')=='stop':break
+            assert audio==[(2,b'fixed-reply')]
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):await task
+    finally:os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_serial_unplug_stops_bridge():
+    master,slave=pty.openpty();ready=asyncio.Event()
+    async def handler(ws):ready.set();await ws.wait_closed()
+    try:
+        async with serve(handler,'127.0.0.1',0) as server:
+            uri=f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}'
+            task=asyncio.create_task(bridge(os.ttyname(slave),uri,'test'))
+            await asyncio.wait_for(ready.wait(),2)
+            os.close(master);master=None
+            with pytest.raises((ConnectionError,OSError)):await asyncio.wait_for(task,3)
+    finally:
+        if master is not None:os.close(master)
+        os.close(slave)
+
+@pytest.mark.asyncio
+async def test_partial_serial_writes_and_blocked_readiness(monkeypatch):
+    from passport_assistant.usb_bridge import SerialPort
+    master,slave=pty.openpty();serial=SerialPort(os.ttyname(slave));original_write=os.write
+    output=bytearray();calls=0;ready_calls=0
+    def short_write(fd,data):
+        nonlocal calls
+        if fd!=serial.fd:return original_write(fd,data)
+        calls+=1
+        if calls==2:raise BlockingIOError
+        n=min(2,len(data));output.extend(data[:n]);return n
+    async def ready(writing=False):
+        nonlocal ready_calls
+        assert writing;ready_calls+=1
+    monkeypatch.setattr(os,'write',short_write);monkeypatch.setattr(serial,'ready',ready)
+    try:
+        await serial.write(b'1234567')
+        assert output==b'1234567' and calls==5 and ready_calls==1
+    finally:serial.close();os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_download_backpressure_timeout_closes_and_restores(monkeypatch):
+    import passport_assistant.usb_bridge as module
+    monkeypatch.setattr(module,'IO_TIMEOUT',.02)
+    master,slave=pty.openpty();port=os.ttyname(slave);before=termios.tcgetattr(slave)
+    original_write=os.write
+    def blocked(fd,data):
+        if os.isatty(fd) and os.ttyname(fd)==port:raise BlockingIOError
+        return original_write(fd,data)
+    async def handler(ws):await ws.send(b'audio');await ws.wait_closed()
+    monkeypatch.setattr(os,'write',blocked)
+    try:
+        async with serve(handler,'127.0.0.1',0) as server:
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(bridge(port,f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}','test'),2)
+            assert termios.tcgetattr(slave)==before
+    finally:os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_upload_timeout_and_explicit_cancellation_restore(monkeypatch):
+    import passport_assistant.usb_bridge as module
+    master,slave=pty.openpty();port=os.ttyname(slave);before=termios.tcgetattr(slave)
+    entered=asyncio.Event();closed=[]
+    class Socket:
+        async def send(self,message):entered.set();await asyncio.Future()
+        def __aiter__(self):return self
+        async def __anext__(self):await asyncio.Future()
+    class Connection:
+        async def __aenter__(self):return Socket()
+        async def __aexit__(self,*args):closed.append(True)
+    monkeypatch.setattr(module,'connect',lambda *a,**k:Connection())
+    monkeypatch.setattr(module,'IO_TIMEOUT',.03)
+    try:
+        task=asyncio.create_task(bridge(port,'ws://unused','test'))
+        await asyncio.sleep(.01);os.write(master,encode(b'capture'))
+        await asyncio.wait_for(entered.wait(),1)
+        with pytest.raises(TimeoutError):await asyncio.wait_for(task,1)
+        assert closed and termios.tcgetattr(slave)==before
+        task=asyncio.create_task(bridge(port,'ws://unused','test'))
+        await asyncio.sleep(.01);task.cancel()
+        with pytest.raises(asyncio.CancelledError):await task
+        assert len(closed)==2 and termios.tcgetattr(slave)==before
+    finally:os.close(master);os.close(slave)
