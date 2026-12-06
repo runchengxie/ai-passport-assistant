@@ -11,6 +11,7 @@
 #include "catalog.h"
 #include "display.h"
 #include "endpoint.h"
+#include "heap_checks.h"
 #include "power_policy.h"
 #include "request_error.h"
 #include "settings.h"
@@ -224,9 +225,15 @@ void Application::StartCapture() {
 #endif
     DismissAlert();
     armed_wake_token_ = 0;
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::CaptureBeforeDisable);
     audio_service_.EnableWakeWordDetection(false);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::CaptureAfterDisable);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::CaptureBeforeRelease);
     audio_service_.ReleaseWakeWordResources();
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::CaptureAfterRelease);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::CaptureBeforeReset);
     audio_service_.ResetCapture();
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::CaptureAfterReset);
     // Request IDs never wrap on a live connection.
     if (++request_id_ == 0) {
         CancelTurn();
@@ -299,19 +306,31 @@ void Application::StartAudio() {
         return;
     }
     Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeReset);
     audio_service_.ResetCapture();
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterReset);
     first_audio_ = true;
     protocol_->SetRequestId(request_id_);
     endpoint_requested_ =
         protocol_->SupportsEndpointing() && Settings("terminal").GetBool("auto_stop", false);
     Trace("record_start");
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeSend);
     protocol_->SendStartListening(kListeningModeManualStop);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterSend);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeEnable);
     audio_service_.EnableVoiceProcessing(true);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterEnable);
     turn_started_ = esp_timer_get_time();
     auto* display = Board::GetInstance().GetDisplay();
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeClear);
     display->ClearChatMessages();
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterClear);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeStatus);
     display->SetStatus(Lang::Strings::LISTENING);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterStatus);
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioBeforeEmotion);
     display->SetEmotion("neutral");
+    LocalHeapChecks::Check(LocalHeapChecks::Stage::AudioAfterEmotion);
 }
 
 void Application::SubmitCapture() {
