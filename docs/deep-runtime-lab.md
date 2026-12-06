@@ -89,3 +89,44 @@ Source3c1beff:331 local tests (pinned artifact enabled), vendor83 total/27 skipp
 The actual200-frame matrix again matches154,848,000 composited pixels. The checked workspace is1280 bytes on the host. C3 no-exceptions compilation instantiated read/finish with a stub reader and measured1188 bytes for matching workspace declarations; this is neither executed Flash I/O nor target peak RAM. The separate output row remains432 bytes. The generator now hashes the checked header, and malformed-input tests run against the newly generated binary.
 
 Pinned LVGL9.5.0 exposes `LV_DRAW_SW_IMAGE` through `LV_DRAW_SW_ASM_CUSTOM_INCLUDE`; this is a possible integration route without editing vendor source. It is not activated. A custom source decoder must not allow an opaque token into the stock untransformed pixel paths. Prove decoder ordering, fixed transform invariants, clipping, per-fragment cursor reset, failure blanking, cache invalidation and lifetime through queued draw tasks first. The existing32,256-byte production source buffer remains in use; no device heap savings are claimed.
+
+## Actual decoder dispatch investigation (2026-12-06)
+
+The proposed software-image hook is too late to protect opaque sources: in pinned
+LVGL9.5.0 `lv_draw_sw_img.c:img_draw_core`, untransformed RGB565A8, copy,
+recolor-only and radius-only branches precede `LV_DRAW_SW_IMAGE`. Keep the
+32,256-byte production buffer. No production renderer change or heap saving is
+claimed.
+
+`tools/lvgl_custom_draw_probe.py` now compiles all463 actual vendor C sources,
+without editing them, and runs a16×16 RGB565 headless display with four-line
+partial buffers. A real proprietary-format descriptor carries an actual one-byte
+experiment payload; it never claims to contain RGB565A8 pixels. A registered
+`LV_IMAGE_FLAGS_CUSTOM_DRAW` decoder supplies no decoded buffer. Successful
+opens close after synchronous callbacks; callbacks submit copied fill descriptors.
+Failed opens and missing registration leave the scene blank, scene deletion
+stops callbacks, and a normal RGB565 image still uses the built-in renderer.
+The host config uses `LV_OS_NONE`; deferred/threaded strip ownership is not proven.
+
+The experiment rejects naive use of LVGL scale384 on this custom source:
+80 of256 pixels differ from the stock solid-red reference. The custom branch in
+`lv_draw_image.c` intersects each layer buffer with the untransformed image before
+calculating transformed geometry, then clips to original object coordinates.
+This loses the expanded margins across partial buffers. Passing the pinned
+sampling-kernel proof alone would not catch this dispatcher defect.
+
+A small runnable alternative exposes the final12×12 extent at LVGL scale256 and
+positions it at the transformed origin `(2,2)`. Its solid-fill result equals the
+stock8×8 scale384 image exactly (zero differing pixels). This proves final-extent
+dispatch geometry only, not the whale kernel, pivot matrix or alpha composition.
+The next adapter must retain original96×112 dimensions, scale and pivot privately,
+render synchronously in its own draw unit with bounded workspace, and reject
+unsupported opacity/masks/transforms safely. Reusing one strip through queued
+image tasks remains unsafe until task completion owns that strip. Per-pixel fill
+tasks are suitable for this tiny geometry probe, not a proposed C3 renderer.
+
+Reproduce with `python tools/lvgl_custom_draw_probe.py --lvgl "$PINNED_LVGL"
+--output-dir "$EXPERIMENT/custom-draw-dispatch"`, then set
+`LVGL_CUSTOM_DRAW_PROBE_BINARY` to its `probe` for pytest. The report records
+vendor-tree, harness, runner and config hashes. GCC reports one existing vendor
+`lv_string_clib.c` const-discard warning; vendor sources are unchanged.
