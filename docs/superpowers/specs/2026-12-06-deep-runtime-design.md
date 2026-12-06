@@ -1,0 +1,13 @@
+# Remaining low-level optimization exploration
+
+The owner explicitly requested progress on the remaining renderer, audio-allocation and device stress/power work after the dedicated runtime became stable. Baseline39b09ab; preserve ESP-IDF6.1.1/ESP-SR2.4.7, current backend/model/voice, partitions, CardID/NVS and full-alpha5FPS character appearance.
+
+## Approach and boundaries
+
+Use incremental production changes only where ownership and resource benefits are measured; keep deeper renderer/pool candidates experimental until differential tests and target evidence exist. Replacing all drivers or shrinking the measured24KiB Opus stack would combine risk without evidence. Existing independent-row codecs grew the pack and are not production candidates.
+
+- Renderer: build an exact pinned-LVGL differential experiment against all200 real frames, including scale384/global coordinates, transparent borders, clipping/chunk boundaries and final background composition. Explore a bounded source-row cache retaining original integer sampling, not generic bilinear interpolation. Report whole workspace/reader/cache bounds and host timing separately from target RAM/CPU. Production integration requires exact output plus target builds and physical concurrency acceptance; no nearest-neighbor or flattened-alpha shortcut.
+- Audio: inventory allocations and peak PCM ownership through actual production methods. Prefer reuse of moved-but-unconsumed input scratch if valid; evaluate a bounded return pool only if cancellation/generation/reset and wake-idle release are preserved. Compare allocation counts/bytes with a host harness and actual codec queue paths. No unconditional fixed RAM reservation, stack cut, queue enlargement, audio quality/priority or protocol change.
+- Validation: analyze retained multi-hour serial evidence honestly, collect current source-pinned observations where possible, add reproducible lifecycle stress coverage and record failure/cancel/rearm behavior. Hardware gestures, acoustic acceptance, Wi-Fi loss and power are not inferred from host mocks. Owner has no meter; retain explicit measurement matrix, no power/runtime estimate. Do not add remote microphone controls merely to automate tests.
+
+All generated artifacts under DATA_ROOT/ai-passport/experiments/deep-runtime-20261206. Temporary services must be mock-only and restore the existing live service on exit. Prefer one final reviewed app installation if production firmware changes are justified; use fresh full backup, guarded app-only write/readback and protected-range comparison. Continuous paid authorization remains, but automated stress should avoid paid requests.
