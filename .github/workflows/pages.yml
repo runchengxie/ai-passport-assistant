@@ -1,0 +1,42 @@
+name: Pages demo
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['site/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+  workflow_dispatch:
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Build, type-check and test static demo
+        run: python3 tools/build_site.py --work-dir "$RUNNER_TEMP/passport-site-work" --output-dir "$RUNNER_TEMP/passport-site-output"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/passport-site-output
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4

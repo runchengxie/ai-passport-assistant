@@ -2,34 +2,33 @@
 
 [简体中文](README.zh-CN.md)
 
-A DeepSeek-maid-themed whale voice companion for the **FoloToy AI Passport**. The badge handles wake detection, recording, playback and character animation; a computer runs the conversation and speech services. Use buttons or opt into wake → speak → automatic submission → reply on both device and backend.
+A small whale-themed voice companion for the **FoloToy AI Passport**. Press a button—or use the supported wake word—say something, and hear a reply while your whale companion reacts on screen.
 
-The backend provides offline tests, OpenAI voice Q&A, a selected GPT-Live voice, on-demand search and optional conversation/notes. The project name identifies the character theme; model selection remains configurable. Basic display, button and wake-triggered automatic mock replies passed physical checks. Live-model operation, recognition accuracy, battery life and endurance require separate evidence. See [voice-experience validation](docs/voice-experience.md), [hardware records](docs/hardware-validation.md) and [project naming compatibility](docs/project-identity.md).
+The badge handles listening, playback and animation. A computer runs the backend and connects to your chosen AI service. “DeepSeek Maid” is the character theme; the conversation model is configurable.
 
-## Get started
+**[Try the web demo](https://runchengxie.github.io/ai-passport-deepseek-maid/)** · **[Setup guide](docs/setup.md)** · **[Documentation](docs/README.md)**
 
-1. Follow [setup](docs/setup.md) for the Python backend, audio dependencies and device configuration. Offline mode makes no model calls.
-2. Firmware installation is a manual developer workflow, not a one-click installer. Read [recovery](docs/recovery.md), create your own verified full backup and trusted release manifest, and preserve the device identity partition before any write.
-3. Enable [paid voice Q&A](docs/openai-live.md), optional [web search](docs/web-search.md), or the [selected GPT-Live voice](docs/gpt-live-voice.md). Keep API keys on the computer.
+## What can it do?
 
-The firmware targets the AI Passport ESP32-C3 variant with ESP-IDF6.1.1. For development, install `.[test]` and run `python -m pytest`; see [architecture](docs/architecture.md), [companion controls](docs/companion-ui.md), and [firmware changes](docs/firmware-changes.md).
+- Talk using buttons or local voice wake, with optional automatic submission.
+- Show the whale companion's expressions during a conversation.
+- Use optional web search, conversation context and explicit voice notes.
+- Connect over Wi-Fi, or try the separate USB desktop firmware.
 
-## Scope and licensing
+## Where should I start?
 
-Use the backend on a trusted LAN; its authenticated badge connection uses plaintext WebSocket by default. Cloud API calls are paid and require explicit configuration. Original device backups, identity data, personal configuration, private custom voice IDs and runtime recordings are not included.
+| Your situation | Next step |
+|---|---|
+| Just curious | [Open the demo](https://runchengxie.github.io/ai-passport-deepseek-maid/)—no device or account needed. |
+| Already have an AI Passport | Follow [setup](docs/setup.md). Start with the fixed-reply offline test. |
+| Want to change the project | See [development](docs/development.md) and the [documentation index](docs/README.md). |
 
-Owner-authored code is [MIT licensed](LICENSE). Imported components retain their original MIT/Apache-2.0 notices. Whale artwork is supplied separately under its documented **CC BY-NC-SA4.0** terms; the code license does not grant commercial rights to that artwork. See [licensing and attribution](docs/licensing.md) and [NOTICE](NOTICE).
+For a real device, you need an AI Passport, a computer and a USB cable. Live conversations also need your own configured model service; its usage fees apply. The browser demo and offline playback test make no model calls.
 
-[Optional conversation and voice notes](docs/companion.md).
+Firmware installation is still a manual developer process. **[Back up your badge first](docs/recovery.md)** before flashing.
 
-[B1 foundation and optional WakeNet experiment](docs/wakenet-analysis.md)
+## Current progress
 
-[Independent B1 firmware and compact assets](docs/standalone-firmware.md)
+Wi-Fi live conversation and USB fixed replies have passed hands-on checks, including the 60-second recording limit and retry. USB long replies and interruption also passed. This is an experimental project: an unexpected restart during backend reconnection is under investigation; battery life, extended endurance and the custom “你好肥鱼” wake model need more work. See the [test records and limitations](docs/validation-status.md).
 
-[Correlated turns, diagnostics and optional automatic submission](docs/voice-experience.md)
-
-[Dedicated firmware memory work and streaming-renderer experiment](docs/performance-analysis.md)
-
-[Optimization and validation follow-up](docs/optimization-follow-up.md)
-
-[Experimental USB bridge](docs/usb-transport.md) · [Community references and interface proposal](docs/community-reference.md)
+Code is [MIT licensed](LICENSE). Whale artwork follows **CC BY-NC-SA 4.0**; see [licensing and attribution](docs/licensing.md).

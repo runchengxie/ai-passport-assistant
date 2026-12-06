@@ -1,0 +1,34 @@
+# Validation status
+
+[简体中文](validation-status.zh-CN.md)
+
+The owner has confirmed normal Wi-Fi live answers, voice and automatic submission after the current test cycle. USB fixed-reply recording, automatic submission, 60-second timeout/retry, long reply and interruption also passed. **An unexpected restart observed after switching backends is still under investigation.** These bounded checks are not extended reliability or battery acceptance.
+
+## Device checks, 2026-12-06
+
+| Check | Evidence |
+|---|---|
+| USB recording/automatic submit/fixed reply | Owner confirmed; 2 completed backend replies |
+| USB 60-second limit and retry | Backend interval 60.000576s; fresh hello and completed retry; owner confirmed |
+| USB long reply and interruption | Cancellation acknowledgment and subsequent completed reply; backend send interval 16.688513s, owner separately confirmed playback |
+| Wi-Fi 60-second limit and retry | Backend interval 60.000339s; owner confirmed timeout and reply; earlier 40-second interruption did not recur in this run |
+| Wi-Fi live conversation after test | Owner confirmed answer, voice and automatic submission normal; original service/model/voice settings retained |
+| Flash safeguards | Fresh full 8 MiB backups before each change; only 0x10000 application written/verified; bootloader, table, NVS and CardID compared unchanged before boot; assets preserved |
+
+Installed build source c9f729e is an ancestor of merged PR21. USB app 2,175,936 bytes, ordinary Wi-Fi app 2,350,336 bytes, assets 4,062,178 bytes each. Log/network configurations differ, so these are build sizes, not proof of runtime efficiency gains. The device has returned to Wi-Fi; temporary offline servers/USB bridges were stopped and the original live service restored.
+
+## Open stability investigation
+
+A retained serial record contains a Store access fault in the heap allocator during a later capture after the backend switch. Symbolization reaches LVGL glyph-draw allocation, which identifies where damaged heap metadata was detected, not where it was corrupted. There was a reboot and the subsequent live interaction worked. No corrupting write or permanent fix has been established. The earlier 40-second interruption's root cause is also unproven.
+
+The numeric record has two separate timestamp epochs; do not join them into a reboot-free soak result. In the first epoch, 94 heap samples cover 465.380 s: observed free internal heap minimum 47,724 bytes, historical minimum 42,536 bytes and largest block minimum 32,768 bytes. Twelve samples with listening state at both endpoints report 69–79% CPU. State 3 also includes waiting, so its 52–85% samples are not a pure standby benchmark. A separate post-reset epoch has 10 samples and different resource ranges. No power/runtime estimate follows from this short mixed workload.
+
+Optional integrity probes and a diagnostic heap-poisoning build are being prepared to locate the first damaged lifecycle boundary. Default production timing should not be changed on the strength of a guessed cause.
+
+## Remaining work
+
+- Full bounded-renderer decoder/draw-hook lifecycle and target acceptance. The checked row cache passes the pinned pixel matrix, but the normal source frame still occupies 32,256 bytes.
+- Extended stress, physical unplug/replug, power measurements and battery life.
+- A compatible WakeNet9s model for “你好肥鱼”. The current installed wake word remains “你好小智”; no training request or purchase has been submitted.
+
+See [USB details](usb-transport.md), [runtime experiments](deep-runtime-lab.md), [performance](performance-analysis.md) and [recovery](recovery.md). Raw logs, backups, credentials and device identity stay outside the repository.

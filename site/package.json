@@ -1,0 +1,19 @@
+{
+  "name": "ai-passport-deepseek-maid-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "build": "astro build"
+  },
+  "dependencies": {
+    "astro": "7.4.14"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
