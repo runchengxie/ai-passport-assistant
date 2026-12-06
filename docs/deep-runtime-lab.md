@@ -77,3 +77,7 @@ python tools/analyze_soak.py "$SERIAL_LOG" --output-dir "$EXPERIMENT/soak/new-re
 The report retains bounded numeric observations, source digests, epochs, gaps and resource ranges without exporting raw log text. Capture gaps, clock reset/wrap ambiguity and unrecognized records remain visible.
 
 Still require interactive wake/reply/cancel cycles, a60-second capture limit, abrupt Wi-Fi loss/recovery and target acceptance of the allocation change. Current-device captures and any guarded installation are retained separately under `DATA_ROOT/ai-passport/experiments/deep-runtime-20261206`. The owner has no current meter; use the [existing power matrix and CSV tool](optimization-follow-up.md#power-reproducible-measurement-no-runtime-estimate) when equipment is available. No battery runtime or power reduction is inferred here.
+
+## Build and device record
+
+Source3c1beff:331 local tests (pinned artifact enabled), vendor83 total/27 skipped passed; independent review found no blocking issues. Both affected C3 variants built. The guarded app-only write/readback passed after a fresh full backup, with unchanged NVS/CardID. App2,350,288 bytes (+96), staticDRAM107,734 unchanged, assets4,062,178 unchanged. Only the input allocation change is installed; physical voice/cancel and controlled60-second limit checks remain pending at this record. The live backend/model/voice configuration has not changed.

@@ -11,8 +11,8 @@
 
 No appearance/alpha/voice/identity/config changes. Renderer rejects malformed streams and matches clipped endpoints and neighbor rounding. Reused buffers never cross active generations or outlive ownership. Wake-idle resources remain reclaimable. Source revision and artifact identity are retained; host metrics never become device/power claims.
 
-- [ ] Exact renderer differential experiment and actual-pack report; identify safe production boundary.
-- [ ] Audio allocation audit, failing ownership/lifecycle tests, measured reuse/pool candidate, targeted regressions.
+- [x] Exact renderer differential experiment and actual-pack report; identify safe production boundary.
+- [x] Audio allocation audit, failing ownership/lifecycle tests, measured reuse/pool candidate, targeted regressions.
 - [ ] Retained long-window numeric analysis, current-device baseline, meaningful stress/cancel/reconnect coverage; clearly mark remaining gestures and meter prerequisite.
 - [ ] Full host/vendor tests, touched-file format, affected target builds, fresh review and guarded hardware acceptance if firmware changed.
 - [ ] Current-main PR checks/merge, deployment verification where applicable, task-only cleanup; retain immutable artifacts and unresolved experimental constraints.
@@ -20,3 +20,8 @@ No appearance/alpha/voice/identity/config changes. Renderer rejects malformed st
 ## Execution ledger
 
 Baseline39b09ab, clean main. Owner chose all remaining low-level exploration in conversation. No current meter; no custom wake model or power claim is part of this iteration. Existing live backend should remain available except explicitly announced controlled tests.
+
+- Local331 tests passed with the generated pinned binary supplied; default CI omits only8 external-artifact-dependent pack cases. Vendor83 total/27 skipped passed. Whole-branch independent review found no blocking findings and independently ran the audio probes.
+- Exact sampled renderer proof:200frames/154,848,000 composed pixels; bounded workspace1272 hostbytes,1184 C3 ABI declarations plus432 outputrow, not target peak RAM. Production renderer unchanged; full LVGL draw/lifecycle integration remains open.
+- Long retained log:7h23m49s mostlyidle,5316heap samples,7remotealerts; no restart/stress/power acceptance inferred. Current pre-update sample has one60-second-recording remote alert; it predates this allocation patch.
+- Both target variants built. Fresh fullbackup verified, prior app matched known68a0165; candidate3c1beff written/verified at0x10000 only, NVS/CardID unchanged. App2,350,288 bytes (+96), staticDRAM107,734 unchanged, assets4,062,178 unchanged. First physical voice/cancel acceptance is pending; controlled60-second capture test is prepared but not yet run. Live backend remains unchanged.
