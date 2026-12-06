@@ -24,7 +24,16 @@ int main(){
  FrameSampleCache<Reader,2,3> trailing(c3,a3);assert(trailing.Read(0,0,color,alpha));assert(!trailing.Finish());
  Reader c4{{0x85,0x34,0x12}},a4{{0x85,0x80}};
  FrameSampleCache<Reader,2,3> valid(c4,a4);assert(valid.Read(1,1,color,alpha));assert(valid.Finish());assert(valid.Finish());
- assert(!valid.Read(2,2,color,alpha));
+ assert(!valid.Read(0,0,color,alpha)); // in-bounds read after Finish
+ assert(valid.Failed());
+ Reader cx{{0x85,0x34,0x12}},ax{{0x85,0x80}};
+ FrameSampleCache<Reader,2,3> invalid_x(cx,ax);
+ color=7;alpha=8;assert(!invalid_x.Read(2,0,color,alpha));
+ assert(invalid_x.Failed()&&color==7&&alpha==8&&cx.at==0&&ax.at==0);
+ Reader cy{{0x85,0x34,0x12}},ay{{0x85,0x80}};
+ FrameSampleCache<Reader,2,3> invalid_y(cy,ay);
+ assert(!invalid_y.Read(0,3,color,alpha));
+ assert(invalid_y.Failed()&&color==7&&alpha==8&&cy.at==0&&ay.at==0);
 }
 ''')
     subprocess.run(['c++','-std=c++23','-fno-exceptions','-fno-rtti','-Wall','-Wextra','-Werror','-I',str(root),str(source),'-o',str(binary)],check=True)

@@ -51,6 +51,12 @@ if(CONFIG_LOCAL_STANDALONE)
     list(APPEND SOURCES "local_terminal/runtime.cc" "local_terminal/main.cc")
 endif()
 
+if(CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT)
+    idf_component_get_property(BOUNDED_WHALE_LVGL_DIR lvgl__lvgl COMPONENT_DIR)
+    include("${CMAKE_CURRENT_LIST_DIR}/local_terminal/bounded_whale_pin.cmake")
+    list(APPEND SOURCES "local_terminal/bounded_whale_draw.cc")
+endif()
+
 if(CONFIG_LOCAL_USB_TRANSPORT)
     list(APPEND SOURCES "local_terminal/usb_serial_link.cc")
 endif()
