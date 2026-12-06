@@ -47,6 +47,31 @@ PY
 
 Keep personal configuration, Wi-Fi passwords, tokens, backups and recordings outside the repository. The device token is independent of the OpenAI API key.
 
+## Check before starting
+
+After preparing the environment, private configuration and PCM fixture, run:
+
+```sh
+python -m passport_assistant.doctor
+```
+
+The cross-platform Python check uses the existing absolute `CONFIG_ROOT` and `DATA_ROOT` variables. Alternatively pass `--config /path/to/server.toml --audio /path/to/speech.pcm`, quoting paths with spaces. In PowerShell, environment variables use `$env:CONFIG_ROOT` and `$env:DATA_ROOT`; activate a Windows virtual environment with `Scripts/Activate.ps1`, or invoke its Python directly. Install a libopus library discoverable by Python. ffmpeg is needed to prepare the fixture, not to play an existing PCM file.
+
+It reads only the selected server configuration, optional TLS inputs and fixture; checks runtime imports and a libopus encode/decode round trip; and hides configuration values. It does not create files, read provider credentials, probe ports/devices or start services. Exit code 0 means these checks passed; 1 means an input or dependency needs attention. Raw PCM cannot prove sample rate/channels: prepare mono PCM16 at 16 kHz. Success does not establish badge connectivity, firewall access, firmware compatibility or physical sound quality.
+
+Add `--start-offline` to explicitly start the existing backend with those same inputs after checks pass. It opens the configured listener and gives prerecorded replies; stop it with Ctrl+C. It does not enable paid providers or start the USB bridge.
+
+Choose firmware separately; the check does not detect or install it:
+
+| Variant | Intended use |
+| --- | --- |
+| `ai-passport-local` | Button-operated Wi-Fi backend bring-up. |
+| `ai-passport-standalone` | Standalone firmware UI; still needs the computer backend. |
+| `ai-passport-standalone-wakenet` | Opt-in wake-word firmware; review its acceptance limits. |
+| `ai-passport-standalone-usb` | Separate experimental USB firmware and bridge; no automatic Wi-Fi failover. |
+
+Read [standalone firmware](standalone-firmware.md), [USB transport](usb-transport.md), and [guarded recovery](recovery.md) before changing the badge. Live voice remains a separate explicit workflow.
+
 Start the backend:
 
 ```sh
