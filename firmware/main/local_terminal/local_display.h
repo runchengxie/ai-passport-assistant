@@ -73,7 +73,8 @@ public:
             lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
         if (emoji_image_)
             lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
-        scene_ = std::make_unique<CompanionScene>(emoji_box_, status_label_);
+        scene_ =
+            std::make_unique<CompanionScene>(emoji_box_, status_label_, !power_save_ && !menu_);
         ApplyLayout();
         scene_->Set(phase_, zh_);
         ESP_LOGI("Companion", "Attached to initialized main display");
@@ -249,7 +250,7 @@ public:
         SpiLcdDisplay::ClearChatMessages();
         if (scene_) {
             DisplayLockGuard lock(this);
-            scene_->Visible(true);
+            scene_->Visible(!power_save_);
         }
         SetStatus(last_status_.c_str());
     }

@@ -67,7 +67,15 @@ provider, voice and persistent configuration were not modified. No additional
 live turn after this final restore was requested. Raw logs, backups and numeric
 reports remain outside Git under `physical-acceptance-20261206`.
 
-Existing scope limit: arbitrary out-of-order `InitializeCompanion`/`CloseMenu`
-scene visibility was not expanded in this subtitle fix. Normal runtime ordering
-wakes the screen before opening menus; the regression does not replace a test
-of every initialization/menu lifecycle.
+The lifecycle follow-up makes delayed initialization and menu closure respect
+the current sleep state. A real-LVGL regression calls the actual initialization
+and menu methods across sleep-before-initialization, repeated initialization,
+menu closure while asleep and 1,000 transition/recreation cycles. That case adapts the scene, layout/status/render helpers, base message clearing,
+settings and locking while exercising the production initialization/menu/sleep
+methods. A separate probe runs the actual CompanionScene
+for 1,000 lifecycles in each default/experimental form and checks source-buffer
+release and LVGL child counts. It also initializes the actual scene behind a
+menu or sleeping display with valid/missing assets and preserves the shared
+heading: the scene starts hidden before its first timer tick. These are host
+lifecycle observations, not device
+interactive stress acceptance.

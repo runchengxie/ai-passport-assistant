@@ -88,7 +88,8 @@ class CompanionScene {
     }
 
 public:
-    CompanionScene(lv_obj_t* parent, lv_obj_t* status) : status_(status) {
+    CompanionScene(lv_obj_t* parent, lv_obj_t* status, bool initially_visible = true)
+        : status_(status) {
         root_ = lv_obj_create(parent);
         lv_obj_remove_style_all(root_);
         lv_obj_set_size(root_, 240, CompanionLayout::kSceneHeight);
@@ -133,6 +134,8 @@ public:
         timer_ = lv_timer_create(
             [](lv_timer_t* t) { static_cast<CompanionScene*>(lv_timer_get_user_data(t))->Tick(); },
             200, this);
+        if (!initially_visible)
+            Visible(false);
         Tick();
     }
     ~CompanionScene() {
