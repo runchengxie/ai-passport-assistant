@@ -47,24 +47,6 @@ PY
 
 个人配置、Wi-Fi 密码、令牌、备份和录音应保存在仓库外。设备令牌与 OpenAI API Key 相互独立。
 
-启动后端：
-
-```sh
-python -m passport_assistant --config "$CONFIG_ROOT/projects/ai-passport-assistant/server.toml" --audio "$DATA_ROOT/ai-passport/fixtures/welcome-16k.pcm"
-```
-
-## 连接设备
-
-独立完成受保护的固件安装流程后，手机连接 `Passport-*` 热点。如果尚未预置后端配置，先打开 `http://192.168.4.1:8080`，填写完整后端地址和私有 `server.toml` 中的设备令牌并保存：
-
-```text
-ws://192.168.1.50:18791/xiaozhi/v1/
-```
-
-IPv4 替换成上面配置的地址，必须保留 `/xiaozhi/v1/` 路径和结尾斜杠。随后打开 `http://192.168.4.1` 配置 Wi-Fi；务必先保存后端设置，再让 Wi-Fi 配网退出。两个设备页面都不需要 OpenAI API Key。初始连接是面向可信局域网的带认证明文 WebSocket，不应直接暴露到互联网；WSS 证书配置属于单独的远程使用工作。
-
-按 OK 开始录音，再按 OK 提交；播报时按 OK 取消。UP/DOWN 调音量，待机时长按 OK 进入设置。UP/DOWN 选择，OK 应用语言、配网或返回。界面语言不改变麦克风数据和协议标识。付费问答、搜索和 GPT-Live 播报需按各自指南单独开启。
-
 ## 启动前检查
 
 完成环境安装、私有配置和 PCM 音频准备后，运行：
@@ -89,3 +71,21 @@ python -m passport_assistant.doctor
 | `ai-passport-standalone-usb` | 独立的实验性 USB 固件与桥接，不会自动切换 Wi-Fi。 |
 
 改动设备前，请阅读[独立固件](standalone-firmware.zh-CN.md)、[USB 通道](usb-transport.zh-CN.md)和[受保护的恢复流程](recovery.zh-CN.md)。真实语音服务仍须单独显式启用。
+
+启动后端：
+
+```sh
+python -m passport_assistant --config "$CONFIG_ROOT/projects/ai-passport-assistant/server.toml" --audio "$DATA_ROOT/ai-passport/fixtures/welcome-16k.pcm"
+```
+
+## 连接设备
+
+独立完成受保护的固件安装流程后，手机连接 `Passport-*` 热点。如果尚未预置后端配置，先打开 `http://192.168.4.1:8080`，填写完整后端地址和私有 `server.toml` 中的设备令牌并保存：
+
+```text
+ws://192.168.1.50:18791/xiaozhi/v1/
+```
+
+IPv4 替换成上面配置的地址，必须保留 `/xiaozhi/v1/` 路径和结尾斜杠。随后打开 `http://192.168.4.1` 配置 Wi-Fi；务必先保存后端设置，再让 Wi-Fi 配网退出。两个设备页面都不需要 OpenAI API Key。初始连接是面向可信局域网的带认证明文 WebSocket，不应直接暴露到互联网；WSS 证书配置属于单独的远程使用工作。
+
+按 OK 开始录音，再按 OK 提交；播报时按 OK 取消。UP/DOWN 调音量，待机时长按 OK 进入设置。UP/DOWN 选择，OK 应用语言、配网或返回。界面语言不改变麦克风数据和协议标识。付费问答、搜索和 GPT-Live 播报需按各自指南单独开启。

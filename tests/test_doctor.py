@@ -120,3 +120,26 @@ def test_rejects_non_file_inputs_without_opening_them(tmp_path, monkeypatch):
         return original(path, *args, **kwargs)
     monkeypatch.setattr(Path, 'open', guarded)
     assert doctor.main(['--config', str(tmp_path), '--audio', str(audio)]) == 1
+
+
+@pytest.mark.parametrize('field,value', [
+    ('port', '18791.5'), ('port', 'true'),
+    ('token', '[' + ','.join(['"TOP_SECRET"'] * 24) + ']'),
+    ('host', '2130706433'), ('response_timeout', 'true'),
+    ('recording_timeout', 'true'), ('tls_cert', 'false'),
+])
+def test_doctor_and_actual_runtime_cli_reject_wrong_config_types(tmp_path, monkeypatch, capsys, field, value):
+    import asyncio
+    from passport_assistant import __main__ as runtime
+    config, audio = inputs(tmp_path)
+    fields = {'host': '"127.0.0.1"', 'port': '18791', 'token': '"' + 's' * 32 + '"'}
+    fields[field] = value
+    config.write_text('[server]\n' + '\n'.join(f'{key}={val}' for key, val in fields.items()))
+    monkeypatch.setattr(doctor, 'start_offline', lambda *args: pytest.fail('started'))
+    assert doctor.main(['--config', str(config), '--audio', str(audio), '--start-offline']) == 1
+    output = capsys.readouterr().out
+    assert 'TOP_SECRET' not in output and 'Offline ready' not in output
+    monkeypatch.setattr(sys, 'argv', ['passport_assistant', '--config', str(config), '--audio', str(audio)])
+    with pytest.raises(ValueError) as error:
+        asyncio.run(runtime.main())
+    assert 'TOP_SECRET' not in str(error.value)

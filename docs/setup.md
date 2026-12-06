@@ -47,24 +47,6 @@ PY
 
 Keep personal configuration, Wi-Fi passwords, tokens, backups and recordings outside the repository. The device token is independent of the OpenAI API key.
 
-Start the backend:
-
-```sh
-python -m passport_assistant --config "$CONFIG_ROOT/projects/ai-passport-assistant/server.toml" --audio "$DATA_ROOT/ai-passport/fixtures/welcome-16k.pcm"
-```
-
-## Connect the badge
-
-After independently completing the guarded firmware workflow, connect the phone to `Passport-*`. If backend settings were not preprovisioned, first open `http://192.168.4.1:8080`, enter the full backend URL and the token from your private `server.toml`, and save them:
-
-```text
-ws://192.168.1.50:18791/xiaozhi/v1/
-```
-
-Replace the IPv4 with the address used above. The `/xiaozhi/v1/` path and trailing slash are required. Then open `http://192.168.4.1` to configure Wi-Fi; save backend settings before Wi-Fi exits setup mode. Neither device page needs the OpenAI API key. This initial connection is authenticated plaintext WebSocket for a trusted LAN; do not expose it directly to the internet. WSS certificate provisioning is a separate remote-operation task.
-
-OK starts recording; OK again submits; OK during playback cancels. UP/DOWN adjust volume. Hold OK at idle for settings. UP/DOWN select and OK applies language, Wi-Fi setup or Back. UI language does not change microphone data or protocol identifiers. Paid Q&A, search and GPT-Live speech are separately opt-in through their linked guides.
-
 ## Check before starting
 
 After preparing the environment, private configuration and PCM fixture, run:
@@ -89,3 +71,21 @@ Choose firmware separately; the check does not detect or install it:
 | `ai-passport-standalone-usb` | Separate experimental USB firmware and bridge; no automatic Wi-Fi failover. |
 
 Read [standalone firmware](standalone-firmware.md), [USB transport](usb-transport.md), and [guarded recovery](recovery.md) before changing the badge. Live voice remains a separate explicit workflow.
+
+Start the backend:
+
+```sh
+python -m passport_assistant --config "$CONFIG_ROOT/projects/ai-passport-assistant/server.toml" --audio "$DATA_ROOT/ai-passport/fixtures/welcome-16k.pcm"
+```
+
+## Connect the badge
+
+After independently completing the guarded firmware workflow, connect the phone to `Passport-*`. If backend settings were not preprovisioned, first open `http://192.168.4.1:8080`, enter the full backend URL and the token from your private `server.toml`, and save them:
+
+```text
+ws://192.168.1.50:18791/xiaozhi/v1/
+```
+
+Replace the IPv4 with the address used above. The `/xiaozhi/v1/` path and trailing slash are required. Then open `http://192.168.4.1` to configure Wi-Fi; save backend settings before Wi-Fi exits setup mode. Neither device page needs the OpenAI API key. This initial connection is authenticated plaintext WebSocket for a trusted LAN; do not expose it directly to the internet. WSS certificate provisioning is a separate remote-operation task.
+
+OK starts recording; OK again submits; OK during playback cancels. UP/DOWN adjust volume. Hold OK at idle for settings. UP/DOWN select and OK applies language, Wi-Fi setup or Back. UI language does not change microphone data or protocol identifiers. Paid Q&A, search and GPT-Live speech are separately opt-in through their linked guides.
