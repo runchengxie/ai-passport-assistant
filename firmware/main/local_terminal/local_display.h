@@ -82,6 +82,17 @@ public:
         InitializeCompanion();
     }
     bool MenuActive() const { return menu_; }
+#if CONFIG_LOCAL_USB_TRANSPORT
+    void UpdateStatusBar(bool update_all = false) override {
+        SpiLcdDisplay::UpdateStatusBar(update_all);
+        DisplayLockGuard lock(this);
+        if (network_label_ && status_label_) {
+            lv_obj_set_style_text_font(network_label_,
+                                       lv_obj_get_style_text_font(status_label_, LV_PART_MAIN), 0);
+            lv_label_set_text(network_label_, LocalText(LocalKey::UsbMode, zh_));
+        }
+    }
+#endif
 #if CONFIG_USE_ESP_WAKE_WORD
     static constexpr int kHasWake = 1;
 #else
@@ -94,7 +105,11 @@ public:
 #else
     static constexpr int kWifiSelection = 3 + kHasWake;
 #endif
+#if CONFIG_LOCAL_USB_TRANSPORT
+    static constexpr int kMenuItems = kWifiSelection + 1;
+#else
     static constexpr int kMenuItems = kWifiSelection + 2;
+#endif
 #if CONFIG_LOCAL_STANDALONE
     void SetPowerSaveMode(bool enabled) override {
         DisplayLockGuard lock(this);
@@ -230,7 +245,10 @@ public:
 #if CONFIG_LOCAL_STANDALONE
                                  LocalKey::AutoStop, LocalKey::ScreenIdle,
 #endif
-                                 LocalKey::Wifi,     LocalKey::Back};
+#if !CONFIG_LOCAL_USB_TRANSPORT
+                                 LocalKey::Wifi,
+#endif
+                                 LocalKey::Back};
         std::string text;
         // Static pages keep the selected setting visible without timed scrolling.
         constexpr int kPageRows = 4;

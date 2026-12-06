@@ -2,7 +2,7 @@
 
 [简体中文](usb-transport.zh-CN.md)
 
-The host bridge and portable wire codec are implemented and tested offline. **The installed device firmware does not yet send voice over USB.** Continue using Wi-Fi for normal conversations.
+An opt-in device USB build now implements the voice transport and compiles for ESP32-C3. **Physical USB audio acceptance remains pending; the installed device firmware still uses Wi-Fi.** Continue using Wi-Fi for normal conversations.
 
 ESP32-C3's [fixed USB Serial/JTAG interface](https://docs.espressif.com/projects/esp-idf/en/stable/esp32c3/api-guides/usb-serial-jtag-console.html) supports bidirectional CDC serial; it cannot become a standard USB sound card or network adapter. The bridge carries the existing JSON and binary Opus messages to the existing authenticated backend.
 
@@ -15,7 +15,7 @@ PYTHONPATH=backend python -m passport_assistant.usb_bridge \
   --port /dev/ttyACM0 --config "$CONFIG_ROOT/projects/ai-passport-assistant/server.toml"
 ```
 
-This command does not start a backend. It uses its configured bind address (loopback for wildcard binds), token and port. TLS uses the configured certificate as the trust anchor and requires a matching certificate identity. No token is sent to the serial device. No automatic reconnect, replay, transcript or audio persistence occurs. A stopped/failed link requires starting a new bridge/session.
+This command does not start a backend. It uses its configured bind address (loopback for wildcard binds), token and port. TLS uses the configured certificate as the trust anchor and requires a matching certificate identity. No token is sent to the serial device. No automatic replay, transcript or audio persistence occurs. A fresh device hello explicitly creates a new backend session; a stopped bridge or host unplug still requires restarting the bridge.
 
 Messages are limited to4096 bytes, serial reads to256 bytes, WebSocket receive queue high-water mark to4 frames, and each send/write operation to5 seconds. Partial writes are retried without duplicating bytes; disconnect, deadline or cancellation closes both directions and attempts to restore serial settings. Data corruption is checked with CRC32; CRC is not authentication. USB requires physical-access trust.
 
@@ -25,8 +25,20 @@ The bounded decoder discards boot noise and bad headers/checksums/UTF-8, but a d
 
 `tests/test_usb_transport.py` compares Python framing with the actual portable C++ header, including a4096-byte payload, fragmented input, corruption, oversize/unknown headers and malformed UTF-8. `tests/test_usb_bridge.py` uses pseudoterminals and temporary local servers to verify bidirectional messages, existing backend request IDs, cancellation, stale audio isolation, subsequent reply, handshake failure, unplug, partial writes, serial and WebSocket backpressure deadlines, cancellation and settings restoration. No provider API or real device is used.
 
-The header is not selected by firmware CMake and adds no production Flash/RAM. Its fixed decoder storage is4108 bytes plus metadata; future device design must budget it, TX buffers, task stacks and queues rather than treating the host result as C3 memory evidence.
+The standard Wi-Fi variant does not select the USB driver. The USB variant has a6144-byte worker stack, fixed decoder/encoder buffers and512-byte RX/TX rings, plus at most8 queued messages/8192 aggregate bytes and one in-flight message. These are design budgets, not measured target peak heap or stack watermarks.
 
-## Next device stage
+## Device experiment
 
-Add an explicitly selected USB transport behind the existing Protocol interface. Give one worker ownership of the USB driver, one bounded TX policy, main-task-scheduled events and generation-safe disconnect handling. Route all console output away from the framed link and preserve flashing/recovery. Build the C3 variant, install only after a fresh verified backup, then measure throughput/latency/heap/stack and test60-second capture, long reply, cancellation and unplug/replug. Wi-Fi fallback should follow measured behavior; it must not replay an interrupted turn automatically.
+Build `ai-passport-standalone-usb` with the canonical board build command and the existing `wn9s_nihaoxiaozhi` model. It is an explicit experimental build, not automatic USB/Wi-Fi failover. The console is disabled to keep logs out of the wire stream; the application does not start Wi-Fi, displays USB mode and omits Wi-Fi provisioning from its menu. Preserve partitions/NVS/CardID and follow the existing verified-backup/app-only installation process.
+
+```sh
+cd firmware
+python scripts/build.py folotoy/ai-passport --name ai-passport-standalone-usb \
+  --language en-US --wake-word wn9s_nihaoxiaozhi
+```
+
+The worker owns the driver until exit; main/audio tasks only enqueue. Partial writes have a500ms frame deadline. Closing a device link detaches callbacks without joining the worker, and a driver lease rejects overlapping opens until teardown finishes. Actual SDK-stub worker tests cover short writes, stalled host, queue limits, initialization/task failures and fast close/reopen. Both USB and ordinary Wi-Fi target build outcomes are recorded in the task's external validation artifacts.
+
+Device messages use the8-byte `UL2` session envelope described in the [device design](superpowers/specs/2026-12-06-usb-device-design.md); usable application payload is4088 bytes. New link nonces reject retired downstream frames. The bridge replaces its backend session on a fresh hello and completes an in-flight frame before switching writers. Legacy unwrapped host-test messages remain supported by the bridge.
+
+USB SOF only indicates host attachment, not an open bridge. Physical unplug is detected by the worker; closing only the computer program may be detected on the next bounded send or existing inactivity timeout. Do not infer seamless reconnection or60-second device reliability from host tests. Physical voice, long recording, long reply, cancellation, unplug/replug, actual heap/stack and throughput remain pending until the device is available.

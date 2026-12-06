@@ -157,11 +157,13 @@ async def test_upload_timeout_and_explicit_cancellation_restore(monkeypatch):
     entered=asyncio.Event();closed=[]
     class Socket:
         async def send(self,message):entered.set();await asyncio.Future()
+        async def close(self):closed.append(True)
         def __aiter__(self):return self
         async def __anext__(self):await asyncio.Future()
     class Connection:
-        async def __aenter__(self):return Socket()
-        async def __aexit__(self,*args):closed.append(True)
+        def __await__(self):
+            async def opened():return Socket()
+            return opened().__await__()
     monkeypatch.setattr(module,'connect',lambda *a,**k:Connection())
     monkeypatch.setattr(module,'IO_TIMEOUT',.03)
     try:
@@ -174,4 +176,62 @@ async def test_upload_timeout_and_explicit_cancellation_restore(monkeypatch):
         await asyncio.sleep(.01);task.cancel()
         with pytest.raises(asyncio.CancelledError):await task
         assert len(closed)==2 and termios.tcgetattr(slave)==before
+    finally:os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_fresh_device_hello_replaces_backend_session():
+    from passport_assistant.config import Config
+    from passport_assistant.server import serve as backend_serve
+    from test_protocol import HELLO
+    from test_auth import TOKEN
+    import json
+    master,slave=pty.openpty();os.set_blocking(master,False);decoder=Decoder();pending=[]
+    async def receive():
+        async with asyncio.timeout(2):
+            while not pending:
+                try:pending.extend(decoder.feed(os.read(master,256)))
+                except BlockingIOError:await asyncio.sleep(.001)
+            return json.loads(pending.pop(0))
+    try:
+        async with backend_serve(Config('127.0.0.1',0,TOKEN),None) as server:
+            task=asyncio.create_task(bridge(os.ttyname(slave),f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/xiaozhi/v1/',TOKEN))
+            await asyncio.sleep(.05)
+            os.write(master,encode(json.dumps(HELLO)));first=await receive()
+            os.write(master,encode(json.dumps(HELLO)));second=await receive()
+            assert first['type']==second['type']=='hello'
+            assert first['session_id']!=second['session_id']
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):await task
+    finally:os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_link_envelope_reconnect_ignores_retired_uplink():
+    import json
+    from passport_assistant.usb_wire import wrap_link,unwrap_link
+    from passport_assistant.server import serve as backend_serve
+    from passport_assistant.config import Config
+    from test_protocol import HELLO
+    from test_auth import TOKEN
+    master,slave=pty.openpty();os.set_blocking(master,False);decoder=Decoder();pending=[]
+    async def receive():
+        async with asyncio.timeout(2):
+            while not pending:
+                try:pending.extend(decoder.feed(os.read(master,256)))
+                except BlockingIOError:await asyncio.sleep(.001)
+            return unwrap_link(pending.pop(0))
+    def send(message,link):os.write(master,encode(wrap_link(json.dumps(message),link)))
+    try:
+        async with backend_serve(Config('127.0.0.1',0,TOKEN),None) as server:
+            task=asyncio.create_task(bridge(os.ttyname(slave),f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}/xiaozhi/v1/',TOKEN))
+            await asyncio.sleep(.05)
+            send({**HELLO,'features':{'turn_ids':True}},100);link,hello=await receive();assert link==100
+            first=json.loads(hello)['session_id']
+            send({**HELLO,'features':{'turn_ids':True}},200);link,hello=await receive();assert link==200
+            assert json.loads(hello)['session_id']!=first
+            send({'type':'bad-retired-message'},100)
+            send({'type':'listen','state':'start','request_id':1},200)
+            send({'type':'abort','request_id':1},200)
+            link,ack=await receive();assert link==200 and json.loads(ack)['cancelled']
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):await task
     finally:os.close(master);os.close(slave)
