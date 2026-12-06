@@ -12,6 +12,7 @@ Start with the web demo or the offline fixed-reply test. Add live AI services af
 | Add search or voice notes | [Web search](web-search.md), [conversation and notes](companion.md) |
 | Try USB | [USB transport and its validation boundaries](usb-transport.md) |
 | Check what has actually been tested | [Validation status](validation-status.md), [hardware records](hardware-validation.md) |
+| Repeat offline stress or understand the restart investigation | [Runtime stability](runtime-stability.md) |
 | Build or change the code | [Development](development.md), [architecture](architecture.md) |
 | Understand performance and wake words | [Performance](performance-analysis.md), [runtime experiments](deep-runtime-lab.md), [WakeNet](wakenet-analysis.md), [custom wake request](wake-word-request.md) |
 | Find reusable community ideas | [Community references and UI direction](community-reference.md) |
