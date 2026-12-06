@@ -22,6 +22,16 @@ class Config:
 
     def __post_init__(self):
         from .endpointing import EndpointConfig
+        if type(self.host) is not str or type(self.token) is not str:
+            raise ValueError("Host and device token must be strings")
+        if type(self.port) is not int:
+            raise ValueError("Port must be an integer")
+        if any(type(value) not in (int, float)
+               for value in (self.response_timeout, self.recording_timeout)):
+            raise ValueError("Timeouts must be numbers")
+        if any(value is not None and type(value) is not str
+               for value in (self.tls_cert, self.tls_key)):
+            raise ValueError("TLS paths must be strings")
         if type(self.auto_submit_enabled) is not bool or type(self.diagnostics_enabled) is not bool:
             raise ValueError("Feature flags must be booleans")
         EndpointConfig(self.endpoint_rms, self.endpoint_min_speech_ms,

@@ -49,13 +49,14 @@ constexpr const char *STANDBY="ready",*CONNECTING="connecting",*LISTENING="liste
 }}
 struct Settings{Settings(const char*){}bool GetBool(const char*,bool d){return d;}};
 std::string label;
-struct SpiLcdDisplay{void SetStatus(const char*s){label=s;}};
+struct SpiLcdDisplay{void SetStatus(const char*s){label=s;}
+ void SetChatMessage(const char*,const char*){}};
 struct Scene{void Set(CompanionPhase p,bool){
  if(p==CompanionPhase::Listening)label="Listening 00:00";
 }};
 struct DisplayLockGuard{template<class T>DisplayLockGuard(T*){}};
 class LocalDisplay:public SpiLcdDisplay{public:
- std::string last_status_;bool menu_=false,zh_=false;
+ std::string last_status_;bool menu_=false,zh_=false,transient_hint_=false;
  CompanionPhase phase_=CompanionPhase::Idle;
  std::unique_ptr<Scene>scene_=std::make_unique<Scene>();
 ''' + status + r'''
