@@ -27,8 +27,10 @@ The later source-verified 6bc8ce9 diagnostic app enabled optional integrity prob
 
 ## Remaining work
 
-- The [opt-in bounded renderer](bounded-whale-renderer.md) now has real scene/lifecycle integration, exact host pixels and C3 ON/OFF builds. Default rendering still allocates the 32,256-byte source. Physical heap/stack, draw timing and audio acceptance remain open.
+- The [opt-in bounded renderer](bounded-whale-renderer.md) now has real scene/lifecycle integration, exact host pixels and C3 ON/OFF builds. Default rendering still allocates the 32,256-byte source. Physical heap/stack and timing samples now show about 30 KiB free-heap gain but 96–100% awake CPU after optimization. Keep the experiment off; audio/visual concurrency remains open. See the renderer record for exact sample scope.
 - Extended stress, physical unplug/replug, power measurements and battery life.
 - A compatible WakeNet9s model for “你好肥鱼”. The current installed wake word remains “你好小智”; no training request or purchase has been submitted.
 
 See [USB details](usb-transport.md), [runtime experiments](deep-runtime-lab.md), [performance](performance-analysis.md) and [recovery](recovery.md). Raw logs, backups, credentials and device identity stay outside the repository.
+
+Self-trained wake-word work is deferred at the owner's request; no official wake-word request has been submitted.
