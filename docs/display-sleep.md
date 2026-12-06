@@ -1,6 +1,62 @@
-# Screen-off subtitle work
+# Screen-off subtitle and lifecycle verification
 
 [简体中文](display-sleep.zh-CN.md)
+
+The controlled device check now measures the screen-off improvement: after the
+same long reply, mean total CPU fell from 96% to 51.083%, and the LVGL task from
+40.333% to 0%. Delayed initialization and menu closure also keep sleeping scenes
+hidden, without overwriting an open menu heading. The ordinary firmware and
+original live backend are restored; the bounded renderer remains off.
+
+## Controlled device comparison
+
+Both runs used the same 108-character subtitle and prerecorded audio, ordinary
+rendering, existing WakeNet mode and 30-second idle setting. Source `4135f4d` is
+the before build; `1f45bfd` is the current build (PR36, merged `6a8cd65`). Their
+sdkconfig files are byte-identical; assets/partition bytes match. Each app-only
+swap followed a new verified full 8 MiB backup and protected-region comparison.
+
+The fixed window is **45–105 seconds after device `reply_done`**. The parser
+requires at least ten idle-state samples spanning 45 seconds, rejects intervals
+above six seconds, timestamp resets and intervening wake/recording activity.
+Both runs retained twelve samples. Backlight-zero logs precede both windows.
+
+| Device observation | Before | Current |
+|---|---:|---:|
+| Total CPU mean | 96% | 51.083% |
+| Total CPU range | 96% | 51–52% |
+| LVGL CPU mean | 40.333% | 0% |
+| Backlight-zero delay after reply | 30.350 s | 30.940 s |
+| Samples per CPU series | 12 | 12 |
+
+The observed total difference is 44.917 percentage points. This is one paired
+quiet-window comparison, not randomized repeated benchmarking, active-dialogue
+peak load or a power/battery result. Host serial recorder implementations differ;
+firmware diagnostics/configuration and fixture bytes are unchanged. The external `display-lifecycle-20261206` experiment retains the after snapshot,
+parser/tests and comparison. Its `cpu-provenance.json` records every input path
+and digest, including the before log under
+`physical-acceptance-20261206/controlled-cpu-before-v1`. The parser passed eight
+hand-checked cases covering missing coverage, resets, gaps and unrelated payloads.
+
+## Lifecycle and software verification
+
+A production-method regression first failed for sleep-before-initialization, then
+for menu closure while asleep. Both are fixed. Independent review exposed a
+shared-title overwrite before a newly created scene was hidden; a second real
+scene regression reproduced it with normal/missing assets. Initial visibility
+now takes effect before the first tick. Existing default-visible callers retain
+that behavior.
+
+The actual scene probe ran 1,000 creation/hide/show/destruction cycles in each
+ordinary/bounded form, checking source allocation release and LVGL child counts.
+The real-LVGL matrix remains exact for 410 scenes / 17,633,280 pixels. The final
+suite passed 424 cases with all optional probes; vendor tests ran 83, skipping 27.
+The C3 ordinary application is 2,350,800 bytes (+48 versus before, +16 versus the
+first subtitle fix); assets are unchanged. These host lifecycles do not replace
+interactive hardware stress. See [runtime observation](runtime-stability.md).
+
+<details>
+<summary>Earlier bounded trial, implementation details and reproduction</summary>
 
 Subtitles now pause while the screen sleeps and resume on wake; the owner verified
 a 108-character fixture on the device. Previously, a long reply could leave a circular subtitle animation running after the backlight
@@ -59,7 +115,8 @@ Before any long reply, cold sleep samples reported LVGL 0% and total CPU
 98–99% total and about 45% LVGL. At 81.374 seconds the transition sample was
 70% total / 18% LVGL, then the owner woke the screen before a steady sleep
 interval was sampled. Do not describe this as a measured 99-to-52% improvement
-after a long reply. Exact steady CPU reduction remains unquantified; original
+after a long reply in that earlier trial, which did not quantify the steady
+reduction; original
 and fixed reply contents also differ. No power/battery result is claimed.
 
 The temporary fixture was stopped and the original live service verified active;
@@ -79,3 +136,5 @@ menu or sleeping display with valid/missing assets and preserves the shared
 heading: the scene starts hidden before its first timer tick. These are host
 lifecycle observations, not device
 interactive stress acceptance.
+
+</details>
