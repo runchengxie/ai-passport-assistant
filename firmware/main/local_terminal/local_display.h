@@ -129,6 +129,7 @@ public:
         if (menu_)
             return;
         zh_ = Settings("terminal").GetBool("zh", false);
+        const auto previous_phase = phase_;
         auto text = status;
         if (std::strcmp(status, Lang::Strings::STANDBY) == 0) {
             text = LocalText(LocalKey::Idle, zh_);
@@ -154,6 +155,11 @@ public:
             text = LocalText(LocalKey::ThinkingShort, zh_);
         }
         SpiLcdDisplay::SetStatus(text);
+        // Update only on entry: never refresh subtitle text from the animation timer.
+        if (phase_ == CompanionPhase::Listening && previous_phase != phase_)
+            SetChatMessage("system", LocalText(LocalKey::HintRecord, zh_));
+        else if (phase_ == CompanionPhase::Thinking && previous_phase != phase_)
+            SetChatMessage("system", LocalText(LocalKey::HintCancel, zh_));
         if (scene_) {
             DisplayLockGuard lock(this);
             scene_->Set(phase_, zh_);
