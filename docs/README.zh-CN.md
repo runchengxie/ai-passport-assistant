@@ -13,6 +13,7 @@
 | 尝试 USB | [USB 通道与验收边界](usb-transport.zh-CN.md) |
 | 看哪些功能实际测过 | [当前验证状态](validation-status.zh-CN.md)、[硬件记录](hardware-validation.md) |
 | 编译或修改代码 | [开发指南](development.zh-CN.md)、[架构说明（英文）](architecture.md) |
+| 复现离线压力测试、了解异常重启排查 | [稳定性与压力测试](runtime-stability.zh-CN.md) |
 | 了解性能和唤醒词 | [性能分析](performance-analysis.zh-CN.md)、[运行时实验](deep-runtime-lab.zh-CN.md)、[WakeNet](wakenet-analysis.zh-CN.md)、[定制词需求](wake-word-request.zh-CN.md) |
 | 参考社区项目 | [社区参考与界面方向](community-reference.zh-CN.md) |
 | 确认使用许可 | [许可与署名](licensing.zh-CN.md)、[NOTICE](../NOTICE) |

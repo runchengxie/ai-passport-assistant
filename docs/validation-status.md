@@ -15,7 +15,7 @@ The owner has confirmed normal Wi-Fi live answers, voice and automatic submissio
 | Wi-Fi live conversation after test | Owner confirmed answer, voice and automatic submission normal; original service/model/voice settings retained |
 | Flash safeguards | Fresh full 8 MiB backups before each change; only 0x10000 application written/verified; bootloader, table, NVS and CardID compared unchanged before boot; assets preserved |
 
-Installed build source c9f729e is an ancestor of merged PR21. USB app 2,175,936 bytes, ordinary Wi-Fi app 2,350,336 bytes, assets 4,062,178 bytes each. Log/network configurations differ, so these are build sizes, not proof of runtime efficiency gains. The device has returned to Wi-Fi; temporary offline servers/USB bridges were stopped and the original live service restored.
+The initial USB/Wi-Fi comparison used build source c9f729e is an ancestor of merged PR21. USB app 2,175,936 bytes, ordinary Wi-Fi app 2,350,336 bytes, assets 4,062,178 bytes each. Log/network configurations differ, so these are build sizes, not proof of runtime efficiency gains. The device has returned to Wi-Fi; temporary offline servers/USB bridges were stopped and the original live service restored.
 
 ## Open stability investigation
 
@@ -23,7 +23,7 @@ A retained serial record contains a Store access fault in the heap allocator dur
 
 The numeric record has two separate timestamp epochs; do not join them into a reboot-free soak result. In the first epoch, 94 heap samples cover 465.380 s: observed free internal heap minimum 47,724 bytes, historical minimum 42,536 bytes and largest block minimum 32,768 bytes. Twelve samples with listening state at both endpoints report 69–79% CPU. State 3 also includes waiting, so its 52–85% samples are not a pure standby benchmark. A separate post-reset epoch has 10 samples and different resource ranges. No power/runtime estimate follows from this short mixed workload.
 
-Optional integrity probes and a diagnostic heap-poisoning build are being prepared to locate the first damaged lifecycle boundary. Default production timing should not be changed on the strength of a guessed cause.
+The later source-verified 6bc8ce9 diagnostic app enabled optional integrity probes and LIGHT heap poisoning. The owner confirmed three live rounds including interruption/next reply, then another normal reply after a backend restart. At that checkpoint, 90 stage-entry markers and no retained integrity-abort/panic/corrupt-heap headers were observed. The original fault did not recur; diagnosis changes timing and does not establish a fix. See [repeatable stress and diagnostic evidence](runtime-stability.md). Ordinary production timing should not change on the strength of a guessed cause.
 
 ## Remaining work
 
