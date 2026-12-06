@@ -423,7 +423,7 @@ static bool RenderTask(lv_draw_task_t* task) {
         clipped.x2 -= origin.x;
         clipped.y1 -= origin.y;
         clipped.y2 -= origin.y;
-        const int width = lv_area_get_width(&clipped);
+        const int32_t width = lv_area_get_width(&clipped);
         if (width <= 0 || width > 144)
             ok = false;
         else {
@@ -435,15 +435,16 @@ static bool RenderTask(lv_draw_task_t* task) {
                 cache = nullptr;
                 return false;
             }
-            const int maximum = 4 * lv_display_get_horizontal_resolution(display) * 2;
-            const int height = std::min(maximum / (width * 3), lv_area_get_height(&clipped));
+            const int32_t maximum = 4 * lv_display_get_horizontal_resolution(display) * 2;
+            const int32_t height =
+                std::min<int32_t>(maximum / (width * 3), lv_area_get_height(&clipped));
             if (height <= 0)
                 ok = false;
             else {
                 Draw draw{384, 384, d->pivot};
-                for (int y = clipped.y1; ok && y <= clipped.y2; y += height) {
+                for (int32_t y = clipped.y1; ok && y <= clipped.y2; y += height) {
                     lv_area_t strip{clipped.x1, y, clipped.x2,
-                                    std::min(clipped.y2, y + height - 1)};
+                                    std::min<int32_t>(clipped.y2, y + height - 1)};
                     ok = RenderRows(&strip, &draw, nullptr);
                 }
             }
