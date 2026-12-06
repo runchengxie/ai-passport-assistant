@@ -14,6 +14,15 @@ config LOCAL_STANDALONE
         Use the local controller and application entry point, excluding vendor
         activation, OTA, MCP, MQTT and notifications. Shares proven board services.
 
+config LOCAL_USB_TRANSPORT
+    bool "USB Serial/JTAG local transport (experimental)"
+    depends on LOCAL_STANDALONE && ESP_CONSOLE_NONE
+    default n
+    help
+        Replace the dedicated application's Wi-Fi transport with a framed USB
+        stream to the explicit host bridge. Console must be disabled to prevent
+        log/audio mixing. No automatic fallback or turn replay.
+
 config LOCAL_PERFORMANCE_MONITOR
     bool "Local terminal runtime diagnostics (experimental)"
     depends on LOCAL_VOICE_TERMINAL && IDF_TARGET_ESP32C3

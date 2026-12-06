@@ -60,3 +60,28 @@ class Decoder:
                         continue
                 messages.append(payload)
         return messages
+
+
+LINK_PREFIX = b'UL2'
+LINK_OVERHEAD = 8
+
+
+def wrap_link(message: str | bytes, link_id: int) -> bytes:
+    if type(link_id) is not int or not 0 < link_id <= 0xffffffff:
+        raise ValueError('Invalid USB link ID')
+    payload = message.encode('utf-8') if isinstance(message, str) else message
+    if not isinstance(payload, bytes) or len(payload) > MAX_PAYLOAD - LINK_OVERHEAD:
+        raise ValueError('USB link message exceeds limit')
+    return LINK_PREFIX + bytes([1 if isinstance(message, str) else 2]) + struct.pack('<I', link_id) + payload
+
+
+def unwrap_link(message: str | bytes):
+    if not isinstance(message, bytes) or not message.startswith(LINK_PREFIX):
+        return 0, message
+    if len(message) < LINK_OVERHEAD or message[3] not in (1, 2):
+        raise ValueError('Invalid USB link envelope')
+    link_id, = struct.unpack_from('<I', message, 4)
+    if not link_id:
+        raise ValueError('Invalid USB link ID')
+    payload = message[LINK_OVERHEAD:]
+    return link_id, payload.decode('utf-8') if message[3] == 1 else payload

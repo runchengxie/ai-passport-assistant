@@ -44,6 +44,7 @@ enum class LocalKey {
     CaptureInvalid,
     CaptureTimeout,
     Error,
+    UsbMode,
     Count
 };
 inline const char* LocalText(LocalKey key, bool zh) {
@@ -90,7 +91,8 @@ inline const char* LocalText(LocalKey key, bool zh) {
         "No recording received. Press OK to record again.",
         "Microphone audio could not be decoded. Press OK to retry.",
         "Recording timed out. Press OK to record again.",
-        "Error"};
+        "Error",
+        "USB mode"};
     static constexpr const char* cn[] = {"就绪",
                                          "连接中",
                                          "聆听中",
@@ -133,7 +135,8 @@ inline const char* LocalText(LocalKey key, bool zh) {
                                          "未收到录音，请按 OK 重新录音。",
                                          "麦克风音频无法解码，请按 OK 重试。",
                                          "录音已超时，请按 OK 重新录音。",
-                                         "出错了"};
+                                         "出错了",
+                                         "USB 有线"};
     auto i = static_cast<size_t>(key);
     if (i >= static_cast<size_t>(LocalKey::Count))
         return "";

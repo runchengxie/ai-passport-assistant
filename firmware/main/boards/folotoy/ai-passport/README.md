@@ -52,3 +52,7 @@ independent ADC buttons (the same pattern as the ESP-BOX-Lite).
   pull-up. Re-measure with the Button page if thresholds drift.
 - CW2017 presence is optional; without the chip the status bar shows no
   battery level and the board keeps working.
+
+## Experimental USB desktop variant
+
+`ai-passport-standalone-usb` uses the framed host bridge, disables the console and does not start Wi-Fi. It preserves board pins and partitions. Physical USB voice acceptance remains pending; see [USB transport](../../../../../docs/usb-transport.md). Keep the standard standalone WakeNet build for normal Wi-Fi use.
