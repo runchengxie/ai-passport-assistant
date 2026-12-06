@@ -73,3 +73,32 @@ def test_link_envelope_preserves_type_and_nonce(message):
     for nonce in (0,False,-1,2**32):
         with pytest.raises(ValueError):wrap_link(message,nonce)
     with pytest.raises(ValueError):wrap_link(b'x'*4089,1)
+
+
+def test_cpp_link_envelope_matches_python_and_rejects_old_nonce(tmp_path):
+    import subprocess
+    from pathlib import Path
+    from passport_assistant.usb_wire import wrap_link
+    root=Path(__file__).resolve().parents[1];source=tmp_path/'link.cc';binary=tmp_path/'link'
+    source.write_text(r'''
+#include "firmware/main/local_terminal/usb_link_envelope.h"
+#include <cassert>
+#include <cstdio>
+int main(){
+    uint8_t output[UsbWire::kMaxPayload+UsbWire::kOverhead];
+    const uint8_t text[]={0xe4,0xbd,0xa0,0xe5,0xa5,0xbd};
+    auto n=UsbLinkEnvelope::Encode(0x12345678,false,text,sizeof text,output,sizeof output);
+    assert(n);std::fwrite(output,1,n,stdout);
+    UsbWire::Decoder decoder;int calls=0;
+    for(size_t i=0;i<n;++i)decoder.Byte(output[i],[&](uint8_t kind,const uint8_t* p,size_t size){
+        bool binary=false;auto original=p;auto original_size=size;
+        assert(!UsbLinkEnvelope::Decode(5,kind,p,size,binary));
+        assert(p==original&&size==original_size);
+        assert(UsbLinkEnvelope::Decode(0x12345678,kind,p,size,binary));
+        assert(!binary&&size==sizeof text&&std::memcmp(p,text,size)==0);++calls;
+    });assert(calls==1);
+}
+''')
+    subprocess.run(['c++','-std=c++23','-Wall','-Wextra','-Werror','-I',str(root),str(source),'-o',str(binary)],check=True)
+    output=subprocess.run([str(binary)],capture_output=True,check=True).stdout
+    assert output==encode(wrap_link('你好',0x12345678))
