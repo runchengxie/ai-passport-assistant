@@ -4,6 +4,7 @@ import zlib
 
 MAGIC = b'\x00APU1'
 MAX_PAYLOAD = 4096
+FRAME_TIMEOUT_MS = 6000
 _HEADER = 8
 _OVERHEAD = 12
 
@@ -21,12 +22,34 @@ def encode(message: str | bytes) -> bytes:
 class Decoder:
     def __init__(self):
         self._buffer = bytearray()
+        self._started_ms = None
+        self._last_ms = None
 
     @property
     def buffered(self):
         return len(self._buffer)
 
-    def feed(self, data: bytes):
+    @property
+    def deadline_ms(self):
+        return None if self._started_ms is None else self._started_ms + FRAME_TIMEOUT_MS
+
+    def expire(self, now_ms: int):
+        """Drop only pending framing on deadline or caller clock rollback."""
+        if (self._last_ms is not None and now_ms < self._last_ms) or (
+            self._started_ms is not None and now_ms - self._started_ms >= FRAME_TIMEOUT_MS
+        ):
+            self._buffer.clear()
+            self._started_ms = None
+        self._last_ms = now_ms
+
+    def _drop(self, size):
+        if size:
+            del self._buffer[:size]
+            self._started_ms = None
+
+    def feed(self, data: bytes, now_ms: int):
+        """Consume bytes at caller monotonic milliseconds; also expire while idle."""
+        self.expire(now_ms)
         # Limit transient storage even if a caller supplies a huge noisy read.
         messages = []
         for offset in range(0, len(data), 256):
@@ -34,14 +57,18 @@ class Decoder:
             while True:
                 start = self._buffer.find(MAGIC)
                 if start < 0:
-                    del self._buffer[:-len(MAGIC) + 1]
+                    # Retain only a possible prefix, matching the MCU decoder.
+                    keep = min(len(self._buffer), len(MAGIC) - 1)
+                    while keep and self._buffer[-keep:] != MAGIC[:keep]:
+                        keep -= 1
+                    self._drop(len(self._buffer) - keep)
                     break
-                del self._buffer[:start]
+                self._drop(start)
                 if len(self._buffer) < _HEADER:
                     break
                 kind, size = struct.unpack_from('<BH', self._buffer, len(MAGIC))
                 if kind not in (1, 2) or size > MAX_PAYLOAD:
-                    del self._buffer[0]
+                    self._drop(1)
                     continue
                 total = _OVERHEAD + size
                 if len(self._buffer) < total:
@@ -49,16 +76,18 @@ class Decoder:
                 body = self._buffer[len(MAGIC):_HEADER + size]
                 checksum, = struct.unpack_from('<I', self._buffer, _HEADER + size)
                 if zlib.crc32(body) != checksum:
-                    del self._buffer[0]
+                    self._drop(1)
                     continue
                 payload = bytes(self._buffer[_HEADER:_HEADER + size])
-                del self._buffer[:total]
+                self._drop(total)
                 if kind == 1:
                     try:
                         payload = payload.decode('utf-8')
                     except UnicodeDecodeError:
                         continue
                 messages.append(payload)
+            if self._buffer and self._started_ms is None:
+                self._started_ms = now_ms
         return messages
 
 

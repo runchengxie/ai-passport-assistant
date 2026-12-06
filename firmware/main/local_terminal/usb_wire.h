@@ -7,6 +7,7 @@
 // Experimental wire codec only: not selected by the production runtime.
 namespace UsbWire {
 inline constexpr size_t kMaxPayload = 4096, kOverhead = 12;
+inline constexpr uint64_t kFrameTimeoutMs = 6000;
 inline constexpr uint8_t kMagic[] = {0, 'A', 'P', 'U', '1'};
 inline uint32_t Crc(const uint8_t* data, size_t size) {
     uint32_t crc = 0xffffffff;
@@ -63,17 +64,34 @@ inline size_t Encode(uint8_t kind, const uint8_t* payload, size_t size, uint8_t*
 class Decoder {
     std::array<uint8_t, kMaxPayload + kOverhead> buffer_{};
     size_t used_ = 0;
+    uint64_t started_ms_ = 0, last_ms_ = 0;
+    bool clock_seen_ = false;
     void Drop(size_t size) {
+        started_ms_ = last_ms_;
         used_ -= size;
         std::memmove(buffer_.data(), buffer_.data() + size, used_);
     }
 
 public:
-    void Reset() { used_ = 0; }
+    void Reset() {
+        used_ = 0;
+        clock_seen_ = false;
+    }
+    // Caller supplies monotonic milliseconds and also polls Expire while idle.
+    void Expire(uint64_t now_ms) {
+        if ((clock_seen_ && now_ms < last_ms_) ||
+            (used_ && now_ms - started_ms_ >= kFrameTimeoutMs))
+            used_ = 0;
+        last_ms_ = now_ms;
+        clock_seen_ = true;
+    }
     size_t buffered() const { return used_; }
     // Callback borrows payload until return; caller validates JSON and must not reenter.
     template <typename Callback>
-    void Byte(uint8_t byte, Callback&& callback) {
+    void Byte(uint8_t byte, uint64_t now_ms, Callback&& callback) {
+        Expire(now_ms);
+        if (!used_)
+            started_ms_ = now_ms;
         buffer_[used_++] = byte;
         while (used_) {
             const size_t prefix = used_ < sizeof(kMagic) ? used_ : sizeof(kMagic);

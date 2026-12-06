@@ -105,14 +105,17 @@ void UsbSerialLink::Worker(void* arg) {
         const int count = usb_serial_jtag_read_bytes(input, sizeof(input), pdMS_TO_TICKS(10));
         if (count < 0 || count > int(sizeof(input)))
             break;
+        const auto now_ms = static_cast<uint64_t>(esp_timer_get_time() / 1000);
+        state->decoder.Expire(now_ms);
         for (int i = 0; i < count && state->running; ++i) {
-            state->decoder.Byte(input[i], [&](uint8_t kind, const uint8_t* payload, size_t size) {
-                std::lock_guard<std::mutex> lock(state->callbacks_mutex);
-                bool binary = false;
-                if (state->running && state->data &&
-                    UsbLinkEnvelope::Decode(state->link_id, kind, payload, size, binary))
-                    state->data(reinterpret_cast<const char*>(payload), size, binary);
-            });
+            state->decoder.Byte(
+                input[i], now_ms, [&](uint8_t kind, const uint8_t* payload, size_t size) {
+                    std::lock_guard<std::mutex> lock(state->callbacks_mutex);
+                    bool binary = false;
+                    if (state->running && state->data &&
+                        UsbLinkEnvelope::Decode(state->link_id, kind, payload, size, binary))
+                        state->data(reinterpret_cast<const char*>(payload), size, binary);
+                });
         }
     }
     state->connected = false;
