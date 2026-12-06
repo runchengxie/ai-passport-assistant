@@ -2,7 +2,7 @@
 
 [简体中文](usb-transport.zh-CN.md)
 
-An opt-in device USB build now implements the voice transport and compiles for ESP32-C3. **Physical USB audio acceptance remains pending; the installed device firmware still uses Wi-Fi.** Continue using Wi-Fi for normal conversations.
+An opt-in device USB build now implements the voice transport and compiles for ESP32-C3. **The owner's device now has the USB experiment installed after a fresh verified backup; physical voice acceptance is pending.** It is temporarily connected to an offline fixed-reply bridge. Normal live Wi-Fi operation requires restoring the retained previous application after testing.
 
 ESP32-C3's [fixed USB Serial/JTAG interface](https://docs.espressif.com/projects/esp-idf/en/stable/esp32c3/api-guides/usb-serial-jtag-console.html) supports bidirectional CDC serial; it cannot become a standard USB sound card or network adapter. The bridge carries the existing JSON and binary Opus messages to the existing authenticated backend.
 
@@ -42,3 +42,9 @@ The worker owns the driver until exit; main/audio tasks only enqueue. Partial wr
 Device messages use the8-byte `UL2` session envelope described in the [device design](superpowers/specs/2026-12-06-usb-device-design.md); usable application payload is4088 bytes. New link nonces reject retired downstream frames. The bridge replaces its backend session on a fresh hello and completes an in-flight frame before switching writers. Legacy unwrapped host-test messages remain supported by the bridge.
 
 USB SOF only indicates host attachment, not an open bridge. Physical unplug is detected by the worker; closing only the computer program may be detected on the next bounded send or existing inactivity timeout. Do not infer seamless reconnection or60-second device reliability from host tests. Physical voice, long recording, long reply, cancellation, unplug/replug, actual heap/stack and throughput remain pending until the device is available.
+
+## Owner device installation record
+
+Sourcec9f729e (ancestor of merged PR21) was installed at0x10000 only. Fresh8MiB backup/readback and changed-app verification passed; bootloader, partition table, NVS and CardID were compared unchanged before boot. Assets were preserved. The previous application and its digest are retained for app-only restoration in private external records. The original live backend service is still running; the USB test bridge uses a separate temporary loopback server and no paid provider.
+
+The initial device-absence report came from the restricted execution namespace. A host-side read-only USB inventory found the expected serial device; chip/identity verification then passed. It was an observation error, not evidence that the badge was physically unplugged. USB recording/reply,60-second limit, cancellation and physical unplug/replug remain unaccepted until the owner performs the requested gestures. No raw backup or identity value is published here.
