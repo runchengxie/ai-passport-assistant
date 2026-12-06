@@ -36,3 +36,7 @@ The initial enabled-boundary tests failed because production methods emitted no 
 Vendor build-script unittest discovery: 83 tests, OK, 27 skipped for absent upstream multi-board fixtures. Full pytest in the restricted sandbox: 333 passed, 8 skipped, 24 failed; localhost socket creation/binding is unavailable. Failures cover `test_auth`, `test_correlated_turns`, `test_device_simulator`, `test_endpointing`, `test_performance_report`, `test_session`, `test_usb_bridge`, and `test_voice_stress`. The coordinator will rerun with localhost permission; this is not a green full-suite claim.
 
 C++ formatting checks passed for the new header, runtime, and modified WakeNet lifecycle range. `git diff --check` passed. No target build or hardware validation was performed by this implementation worker.
+
+## Coordinator validation
+
+With localhost permission, the full suite passed: 357 passed, 8 skipped. The ESP32-C3 standalone WakeNet diagnostic target compiled with `CONFIG_LOCAL_HEAP_CHECKS=y` and LIGHT heap poisoning; the resulting sdkconfig was checked. Size/component reports and compact assets are retained externally. This is diagnostic instrumentation, not a demonstrated corruption fix. No device write has been performed for this candidate. Independent review found no critical code issue; marker-order wording and exact-format assertions were corrected before integration.
