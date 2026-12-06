@@ -13,6 +13,7 @@ The owner has confirmed normal Wi-Fi live answers, voice and automatic submissio
 | USB long reply and interruption | Cancellation acknowledgment and subsequent completed reply; backend send interval 16.688513s, owner separately confirmed playback |
 | Wi-Fi 60-second limit and retry | Backend interval 60.000339s; owner confirmed timeout and reply; earlier 40-second interruption did not recur in this run |
 | Wi-Fi live conversation after test | Owner confirmed answer, voice and automatic submission normal; original service/model/voice settings retained |
+| USB incomplete-frame / physical replug | Owner confirmed fixed replies after malformed framing and again after unplug/replug, restored host serial access and explicit bridge restart; no seamless-reconnect claim |
 | Flash safeguards | Fresh full 8 MiB backups before each change; only 0x10000 application written/verified; bootloader, table, NVS and CardID compared unchanged before boot; assets preserved |
 
 The initial USB/Wi-Fi comparison used build source c9f729e is an ancestor of merged PR21. USB app 2,175,936 bytes, ordinary Wi-Fi app 2,350,336 bytes, assets 4,062,178 bytes each. Log/network configurations differ, so these are build sizes, not proof of runtime efficiency gains. The device has returned to Wi-Fi; temporary offline servers/USB bridges were stopped and the original live service restored.
@@ -28,7 +29,7 @@ The later source-verified 6bc8ce9 diagnostic app enabled optional integrity prob
 ## Remaining work
 
 - The [opt-in bounded renderer](bounded-whale-renderer.md) now has real scene/lifecycle integration, exact host pixels and C3 ON/OFF builds. Default rendering still allocates the 32,256-byte source. Physical heap/stack and timing samples now show about 30 KiB free-heap gain but 96–100% awake CPU after optimization. Keep the experiment off; audio/visual concurrency remains open. See the renderer record for exact sample scope.
-- Extended stress, physical unplug/replug, power measurements and battery life.
+- Extended interactive stress, seamless USB reconnection, target USB heap/stack, power measurements and battery life. Physical unplug/replug recovery with restored host permissions and an explicit bridge restart passed the bounded check described in the USB record.
 - A compatible WakeNet9s model for “你好肥鱼”. The current installed wake word remains “你好小智”; no training request or purchase has been submitted.
 
 See [USB details](usb-transport.md), [runtime experiments](deep-runtime-lab.md), [performance](performance-analysis.md) and [recovery](recovery.md). Raw logs, backups, credentials and device identity stay outside the repository.
