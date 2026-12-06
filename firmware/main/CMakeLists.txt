@@ -51,6 +51,10 @@ if(CONFIG_LOCAL_STANDALONE)
     list(APPEND SOURCES "local_terminal/runtime.cc" "local_terminal/main.cc")
 endif()
 
+if(CONFIG_LOCAL_USB_TRANSPORT)
+    list(APPEND SOURCES "local_terminal/usb_serial_link.cc")
+endif()
+
 set(INCLUDE_DIRS "." "display" "display/lvgl_display" "display/lvgl_display/jpg" "audio" "audio/demuxer" "protocols")
 
 # Add only the common hardware layer required by the FoloToy AI Passport board.
@@ -287,6 +291,9 @@ if(CONFIG_IDF_TARGET_ESP32S3)
 endif()
 
 set(MAIN_PRIV_REQUIRES_EXTRA "")
+if(CONFIG_LOCAL_USB_TRANSPORT)
+    list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_driver_usb_serial_jtag)
+endif()
 if(BOARD_TYPE STREQUAL "m5stack-stick-s3")
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA
         m5stack__m5pm1

@@ -18,7 +18,10 @@
 
 WebsocketProtocol::WebsocketProtocol() { event_group_handle_ = xEventGroupCreate(); }
 
-WebsocketProtocol::~WebsocketProtocol() { vEventGroupDelete(event_group_handle_); }
+WebsocketProtocol::~WebsocketProtocol() {
+    websocket_.reset();  // Detach transport callbacks before destroying the hello event.
+    vEventGroupDelete(event_group_handle_);
+}
 
 bool WebsocketProtocol::Start() {
     // Only connect to server when audio channel is needed
@@ -106,6 +109,9 @@ bool WebsocketProtocol::OpenAudioChannel() {
 #endif
     error_occurred_ = false;
 
+#if CONFIG_LOCAL_USB_TRANSPORT
+    websocket_ = std::make_unique<UsbSerialLink>();
+#else
     auto network = Board::GetInstance().GetNetwork();
     websocket_ = network->CreateWebSocket(1);
     if (websocket_ == nullptr) {
@@ -127,6 +133,7 @@ bool WebsocketProtocol::OpenAudioChannel() {
 #ifdef CONFIG_LOCAL_VOICE_TERMINAL
     websocket_->SetReceiveBufferSize(2048);
     websocket_->SetMaxMessageSize(4096);
+#endif
 #endif
     websocket_->OnData([this](const char* data, size_t len, bool binary) {
         uint32_t incoming_request = 0;
@@ -205,6 +212,12 @@ bool WebsocketProtocol::OpenAudioChannel() {
         }
     });
 
+#if CONFIG_LOCAL_USB_TRANSPORT
+    if (!websocket_->Connect()) {
+        SetError(Lang::Strings::SERVER_NOT_CONNECTED);
+        return false;
+    }
+#else
     ESP_LOGI(TAG, "Connecting to websocket server: %s with version: %d", url.c_str(), version_);
     if (auto connected = websocket_->Connect(url.c_str()); !connected) {
         ESP_LOGE(TAG, "Failed to connect to websocket server: %s",
@@ -212,6 +225,8 @@ bool WebsocketProtocol::OpenAudioChannel() {
         SetError(Lang::Strings::SERVER_NOT_CONNECTED, url);
         return false;
     }
+
+#endif
 
     // Send hello message to describe the client
     auto message = GetHelloMessage();

@@ -104,7 +104,11 @@ void Application::Initialize() {
         }
     });
     ESP_ERROR_CHECK(esp_timer_start_periodic(clock_, 1000000));
+#if CONFIG_LOCAL_USB_TRANSPORT
+    network_ready_ = true;  // USB mode, not a claim that a bridge is open.
+#else
     board.StartNetwork();
+#endif
     SystemInfo::PrintHeapStats();
 }
 
@@ -210,12 +214,14 @@ void Application::StartCapture() {
         Fail(Lang::Strings::SERVER_NOT_CONNECTED);
         return;
     }
+#if !CONFIG_LOCAL_USB_TRANSPORT
     Settings websocket("websocket");
     if (!ValidLocalEndpoint(websocket.GetString("url")) ||
         websocket.GetString("token").size() < 24) {
         Fail(LocalText(LocalKey::Missing, Settings("terminal").GetBool("zh", false)));
         return;
     }
+#endif
     DismissAlert();
     armed_wake_token_ = 0;
     audio_service_.EnableWakeWordDetection(false);
@@ -648,8 +654,12 @@ bool Application::CanUseLocalWake() {
     const auto mode =
         ReadWakeMode(terminal.GetInt("wake_mode", -1), terminal.GetBool("wake", false));
     return CanArmLocalWake({WakeAllowed(mode, charging_known_, charging_), network_ready_,
+#if CONFIG_LOCAL_USB_TRANSPORT
+                            true,
+#else
                             ValidLocalEndpoint(websocket.GetString("url")) &&
                                 websocket.GetString("token").size() >= 24,
+#endif
                             true, true, true, true, true});
 #else
     return false;

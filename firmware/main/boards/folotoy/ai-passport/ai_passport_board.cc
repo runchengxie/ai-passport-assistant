@@ -117,21 +117,26 @@ private:
                 display_->Render();
             }
 #endif
+#if !CONFIG_LOCAL_USB_TRANSPORT
             else if (display_->Selection() == LocalDisplay::kWifiSelection) {
                 display_->CloseMenu();
                 // Provisioning starts asynchronously; keep wake inhibited until its state arrives.
                 EnterWifiConfigMode();
-            } else {
+            }
+#endif
+            else {
                 display_->CloseMenu();
                 app.SetLocalMenuActive(false);
             }
             return;
         }
+#if !CONFIG_LOCAL_USB_TRANSPORT
         if (!ValidLocalEndpoint(Settings("websocket").GetString("url")) ||
             Settings("websocket").GetString("token").size() < 24) {
             EnterWifiConfigMode();
             return;
         }
+#endif
         if (app.LocalResponsePending()) {
             app.ToggleChatState();
             return;
@@ -311,6 +316,9 @@ private:
     }
 
 public:
+#if CONFIG_LOCAL_USB_TRANSPORT
+    void SetPowerSaveLevel(PowerSaveLevel) override {}  // Wi-Fi is not started in USB mode.
+#endif
     AiPassportBoard() : display_(nullptr), battery_(nullptr) {
         InitializeCodecI2c();
         InitializeSpi();
