@@ -2,8 +2,8 @@
 #ifdef ESP_PLATFORM
 #include "sdkconfig.h"
 #endif
-// Experimental, inert unless explicitly compiled with this gate. Not connected
-// to CompanionScene. All calls require the sole LVGL owner/display lock.
+// Experimental CompanionScene path, inert unless explicitly compiled with this
+// gate. All calls require the sole LVGL owner/display lock.
 #if defined(CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT) && \
     CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
 #include <lvgl.h>

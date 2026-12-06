@@ -2,7 +2,7 @@
 
 [简体中文](deep-runtime-lab.zh-CN.md)
 
-The next safe production change is **reusing the standalone input task's short PCM scratch buffer**. The bounded renderer has advanced from matching decoded rows to matching pinned LVGL transform/blend pixels, but is still experimental. The retained serial record supplies multi-hour mostly-idle observations, not a complete interactive stress or power test.
+The input task's short PCM scratch buffer reuse is integrated. The bounded whale renderer now has a default-off scene/draw-unit experiment with exact actual-LVGL host output; C3 stack, heap, timing and audio acceptance remain open. The retained serial record supplies multi-hour mostly-idle observations, not a complete interactive stress or power test.
 
 ## Audio: reduce allocation churn without transferring ownership
 
@@ -93,13 +93,13 @@ Pinned LVGL9.5.0 exposes `LV_DRAW_SW_IMAGE` through `LV_DRAW_SW_ASM_CUSTOM_INCLU
 ## Actual decoder dispatch investigation (2026-12-06)
 
 The proposed software-image hook is too late to protect opaque sources: in pinned
-LVGL9.5.0 `lv_draw_sw_img.c:img_draw_core`, untransformed RGB565A8, copy,
+LVGL 9.5.0 `lv_draw_sw_img.c:img_draw_core`, untransformed RGB565A8, copy,
 recolor-only and radius-only branches precede `LV_DRAW_SW_IMAGE`. Keep the
 32,256-byte production buffer. No production renderer change or heap saving is
 claimed.
 
-`tools/lvgl_custom_draw_probe.py` now compiles all463 actual vendor C sources,
-without editing them, and runs a16×16 RGB565 headless display with four-line
+`tools/lvgl_custom_draw_probe.py` now compiles all 463 actual vendor C sources,
+without editing them, and runs a 16×16 RGB565 headless display with four-line
 partial buffers. A real proprietary-format descriptor carries an actual one-byte
 experiment payload; it never claims to contain RGB565A8 pixels. A registered
 `LV_IMAGE_FLAGS_CUSTOM_DRAW` decoder supplies no decoded buffer. Successful
@@ -108,18 +108,18 @@ Failed opens and missing registration leave the scene blank, scene deletion
 stops callbacks, and a normal RGB565 image still uses the built-in renderer.
 The host config uses `LV_OS_NONE`; deferred/threaded strip ownership is not proven.
 
-The experiment rejects naive use of LVGL scale384 on this custom source:
+The experiment rejects naive use of LVGL scale 384 on this custom source:
 80 of256 pixels differ from the stock solid-red reference. The custom branch in
 `lv_draw_image.c` intersects each layer buffer with the untransformed image before
 calculating transformed geometry, then clips to original object coordinates.
 This loses the expanded margins across partial buffers. Passing the pinned
 sampling-kernel proof alone would not catch this dispatcher defect.
 
-A small runnable alternative exposes the final12×12 extent at LVGL scale256 and
+A small runnable alternative exposes the final 12×12 extent at LVGL scale 256 and
 positions it at the transformed origin `(2,2)`. Its solid-fill result equals the
-stock8×8 scale384 image exactly (zero differing pixels). This proves final-extent
+stock8×8 scale 384 image exactly (zero differing pixels). This proves final-extent
 dispatch geometry only, not the whale kernel, pivot matrix or alpha composition.
-The next adapter must retain original96×112 dimensions, scale and pivot privately,
+The next adapter must retain original 96×112 dimensions, scale and pivot privately,
 render synchronously in its own draw unit with bounded workspace, and reject
 unsupported opacity/masks/transforms safely. Reusing one strip through queued
 image tasks remains unsafe until task completion owns that strip. Per-pixel fill
@@ -135,8 +135,8 @@ vendor-tree, harness, runner and config hashes. GCC reports one existing vendor
 
 The later investigation delivers a working alternative to both rejected hooks:
 `CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT` (default off) registers a dedicated
-synchronous draw unit and keeps native96×112/scale384 image task geometry.
-The real200-frame host experiment matches410 complete scenes/17,633,280 pixels;
+synchronous draw unit and keeps native96×112/scale 384 image task geometry.
+The real 200-frame host experiment matches410 complete scenes/17,633,280 pixels;
 the actual scene's default/experimental four-mode outputs also match. Static
 workspace owns the readers/cache/output row; source leases prevent updates while
 tasks use the view. The normal firmware still retains its full source buffer.

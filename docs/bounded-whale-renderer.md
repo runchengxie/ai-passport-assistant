@@ -2,12 +2,12 @@
 
 [简体中文](bounded-whale-renderer.zh-CN.md)
 
-The default firmware keeps its32,256-byte decoded source. The opt-in
+The default firmware keeps its 32,256-byte decoded source. The opt-in
 `CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT` now connects the real scene to a
 synchronous proprietary-format draw unit. Host full-scene pixels match the stock
 renderer; target memory, stack, timing and audio acceptance remain required.
 
-The adapter keeps the original96×112 dimensions, pivot and scale384 in LVGL image
+The adapter keeps the original 96×112 dimensions, pivot and scale 384 in LVGL image
 tasks, preserving native object clipping. It claims only its static descriptor;
 ordinary images stay with the stock software unit. Its descriptor contains an
 actual `FrameView` payload declared as a proprietary format, never a fake
@@ -21,7 +21,7 @@ alive and prevents a new scene from taking that lease. A second simultaneous
 scene uses the ordinary full source. LVGL deinitialization clears the adapter.
 All calls require the existing display lock/sole LVGL owner.
 
-The static workspace owns two256-byte readers, two source rows and one144-wide
+The static workspace owns two 256-byte readers, two source rows and one 144-wide
 RGB565+A8 output row. No output row is queued or allocated on the LVGL stack:
 `lv_draw_sw_blend` consumes it synchronously. Validation streams one channel at a
 time through a small stack reader/cursor. Each clipped task resets source cursors
@@ -31,13 +31,13 @@ and increments the blank/error counter, without invoking a stock pixel reader.
 
 Prevalidation and cursor resets reread Flash for every task. This is a substantial
 CPU/I/O acceptance risk, not a demonstrated device performance improvement. The
-experimental scene logs fixed numeric `BoundedWhale` counters every50 active
-ticks (roughly10 seconds): tasks, blank/errors, rejected updates, workspace bytes,
+experimental scene logs fixed numeric `BoundedWhale` counters every 50 active
+ticks (roughly 10 seconds): tasks, blank/errors, rejected updates, workspace bytes,
 total/max draw microseconds and backing-store bytes/reads. ESP uses
 `esp_timer_get_time`; the host harness uses `steady_clock`. Counters include
 validation and rendering, but not the scene's small index reads or logging cost.
 
-The build requires exact LVGL9.5.0, `LV_OS_NONE`, one software unit and no assembly
+The build requires exact LVGL 9.5.0, `LV_OS_NONE`, one software unit and no assembly
 renderer. CMake rejects drift in seven transform/dispatch/blend/color sources
 listed in `bounded_whale_pin.cmake`. Private APIs and checked unit registration
 are intentional experimental dependencies. Checked registration handles initial
@@ -45,21 +45,21 @@ allocation failure, allowing the scene's ordinary source-buffer fallback.
 
 ## Host evidence
 
-`tools/lvgl_custom_draw_probe.py` builds all463 unmodified vendor C sources. Its
+`tools/lvgl_custom_draw_probe.py` builds all 463 unmodified vendor C sources. Its
 separate decoder experiment exposes the late-hook and transformed-custom-callback
 clipping problems described in `deep-runtime-lab.md`.
 
 `tools/lvgl_draw_unit_probe.py` links that actual library to the actual gated
 adapter, compiled without exceptions/RTTI and with warnings as errors. For the
-real200-frame pack it compares410 full scenes and17,633,280 screen pixels exactly.
+real 200-frame pack it compares 410 full scenes and 17,633,280 screen pixels exactly.
 All frames use center pivot/full opacity and two on/offscreen positions. The first
 frame also covers zero/asymmetric pivots and reduced image opacity. Synthetic
-pytest cases repeat the matrix with1/4/7-line display buffers. The test also checks
+pytest cases repeat the matrix with 1/4/7-line display buffers. The test also checks
 malformed streams, backing I/O failure, unsupported scaling, rejected updates
 inside real draw events, initial unit allocation failure, stop and scene deletion.
 
 The actual `CompanionScene` header is compiled in default and experimental forms:
-four-mode screen dumps match exactly. A source allocation spy observes one32,256
+four-mode screen dumps match exactly. A source allocation spy observes one 32,256
 allocation normally and zero for the primary bounded scene. A second scene falls
 back, all source allocations are freed, and a new scene can reacquire the lease.
 These are host allocation/lifecycle observations, not target heap savings.
