@@ -1,5 +1,6 @@
 """Off-by-default energy endpoint experiment. No neural speech classification."""
 from array import array
+from collections import deque
 from dataclasses import dataclass
 import sys
 
@@ -25,6 +26,12 @@ class EnergyEndpoint:
         self.config = config
         self.has_speech = False
         self.voiced_ms = self.silence_ms = self.elapsed_ms = 0
+        # A short phrase need not contain an uninterrupted voiced vowel. Require
+        # the configured voiced duration within twice that duration, rather than
+        # resetting all evidence on every weak consonant/brief pause. At the
+        # maximum configuration this retains at most 100 boolean frames.
+        required_frames = (config.min_speech_ms + 59) // 60
+        self._onset = deque(maxlen=2 * required_frames)
 
     def feed(self, pcm):
         if len(pcm) != 1920:
@@ -34,15 +41,16 @@ class EnergyEndpoint:
             samples.byteswap()
         voiced = sum(x*x for x in samples) >= len(samples) * self.config.threshold**2
         self.elapsed_ms += 60
-        if voiced:
-            self.voiced_ms += 60
-            self.silence_ms = 0
+        if not self.has_speech:
+            self._onset.append(voiced)
+            self.voiced_ms = sum(self._onset) * 60
             if self.voiced_ms >= self.config.min_speech_ms:
                 self.has_speech = True
-        else:
-            self.voiced_ms = 0
-            if self.has_speech:
-                self.silence_ms += 60
+                self._onset.clear()
+        if voiced:
+            self.silence_ms = 0
+        elif self.has_speech:
+            self.silence_ms += 60
         if self.has_speech and self.silence_ms >= self.config.silence_ms:
             return 'submit'
         if not self.has_speech and self.elapsed_ms >= self.config.no_speech_ms:
