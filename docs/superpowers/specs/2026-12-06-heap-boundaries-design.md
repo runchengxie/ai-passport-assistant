@@ -15,7 +15,7 @@ For a controlled target build, add `CONFIG_LOCAL_HEAP_CHECKS=y` and `CONFIG_HEAP
 
 ## Fixed stages
 
-Each pair is a before/after check. A marker means the integrity check is about to run, not that it passed. A following marker without an abort establishes the preceding check returned true. A failed check prints SDK corruption diagnostics and aborts with `Local heap integrity check failed`.
+Each pair is a before/after check. A marker means the integrity check is about to run, not that it passed. Only a subsequent marker known to come from the same sequential call path can establish that an earlier check completed successfully. The next marker in the combined log, global marker order and numeric stage order do not prove completion, because tasks can interleave. A failing boundary does not identify the corrupting writer. A failed check prints SDK corruption diagnostics and aborts with `Local heap integrity check failed`.
 
 | IDs | Operation | Labels |
 | --- | --- | --- |

@@ -20,7 +20,8 @@ struct Abort {};
 std::vector<std::string> events;
 int fail_at=0, checks=0;bool exit_on_abort=false;
 #if CONFIG_LOCAL_HEAP_CHECKS
-int esp_rom_printf(const char*, unsigned stage, const char* label) {
+int esp_rom_printf(const char* format, unsigned stage, const char* label) {
+ assert(std::string(format)=="PassportHeap stage=%u label=%s\n");
  events.push_back(std::to_string(stage)+":"+label);return 0;
 }
 bool heap_caps_check_integrity_all(bool print_errors) {
