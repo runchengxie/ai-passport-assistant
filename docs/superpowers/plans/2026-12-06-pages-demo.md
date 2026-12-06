@@ -25,3 +25,5 @@ TypeScript checks, all 3 state/preferences tests and the Astro static build pass
 Backend tests: 347 passed, 8 skipped. Vendor build-script tests: 83 run, 27 skipped. New documentation relative links resolve. Independent review found two important accessibility omissions; both were fixed with a stable localized atomic live status and re-reviewed without remaining important/critical findings. Minor localization, prose spacing and report-claim wording were corrected.
 
 Ruling: keep the existing configurable Python backend and C++ ESP-IDF firmware; the public demo adds a static presentation layer. Runtime fault investigation remains separate and is explicitly disclosed.
+
+Current-main combination with merged diagnostic PR24 was validated again: 357 pytest passed, 8 skipped. Site source and build inputs are unchanged from the reviewed final browser/build checks. Remote checks will cover this updated PR revision before merge.
