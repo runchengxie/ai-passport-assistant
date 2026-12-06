@@ -1,5 +1,6 @@
 #include "usb_serial_link.h"
 #include <driver/usb_serial_jtag.h>
+#include <esp_random.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <mutex>
 #include <new>
+#include "usb_link_envelope.h"
 #include "usb_tx_queue.h"
 #include "usb_wire.h"
 
@@ -19,6 +21,10 @@ struct UsbSerialLink::State {
     DataCallback data;
     std::function<void()> closed;
     UsbTxQueue queue;
+    const uint32_t link_id = [] {
+        auto id = esp_random();
+        return id ? id : 1U;
+    }();
     UsbWire::Decoder decoder;
     std::array<uint8_t, UsbWire::kMaxPayload + UsbWire::kOverhead> tx{};
 };
@@ -47,8 +53,8 @@ bool UsbSerialLink::Connect() {
         return false;
     }
     state_ = std::make_shared<State>();
-    state_->data = std::move(data_);
-    state_->closed = std::move(closed_);
+    state_->data = data_;
+    state_->closed = closed_;
     auto job = new (std::nothrow) std::shared_ptr<State>(state_);
     if (!job || xTaskCreate(Worker, "passport_usb", 6144, job, 2, nullptr) != pdPASS) {
         delete job;
@@ -61,7 +67,7 @@ bool UsbSerialLink::Connect() {
 }
 bool UsbSerialLink::IsConnected() const { return state_ && state_->connected.load(); }
 bool UsbSerialLink::Send(const void* data, size_t size, bool binary) {
-    if (!IsConnected() || size > UsbWire::kMaxPayload || (size && !data))
+    if (!IsConnected() || size > UsbLinkEnvelope::kMaxPayload || (size && !data))
         return false;
     std::lock_guard<std::mutex> lock(state_->queue_mutex);
     return state_->connected &&
@@ -80,9 +86,10 @@ void UsbSerialLink::Worker(void* arg) {
             message = state->queue.Pop();
         }
         if (message) {
-            const auto size = UsbWire::Encode(
-                message->binary ? 2 : 1, reinterpret_cast<const uint8_t*>(message->payload.data()),
-                message->payload.size(), state->tx.data(), state->tx.size());
+            const auto size = UsbLinkEnvelope::Encode(
+                state->link_id, message->binary,
+                reinterpret_cast<const uint8_t*>(message->payload.data()), message->payload.size(),
+                state->tx.data(), state->tx.size());
             size_t sent = 0;
             const auto deadline = esp_timer_get_time() + 500000;
             while (sent < size && state->running && esp_timer_get_time() < deadline) {
@@ -101,8 +108,10 @@ void UsbSerialLink::Worker(void* arg) {
         for (int i = 0; i < count && state->running; ++i) {
             state->decoder.Byte(input[i], [&](uint8_t kind, const uint8_t* payload, size_t size) {
                 std::lock_guard<std::mutex> lock(state->callbacks_mutex);
-                if (state->running && state->data)
-                    state->data(reinterpret_cast<const char*>(payload), size, kind == 2);
+                bool binary = false;
+                if (state->running && state->data &&
+                    UsbLinkEnvelope::Decode(state->link_id, kind, payload, size, binary))
+                    state->data(reinterpret_cast<const char*>(payload), size, binary);
             });
         }
     }

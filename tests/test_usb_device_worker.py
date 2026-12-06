@@ -8,6 +8,7 @@ def test_actual_worker_short_write_stop_and_lease_lifetime(tmp_path):
     files={
       'freertos/FreeRTOS.h':'#pragma once\nusing BaseType_t=int;\n#define pdPASS 1\n#define pdMS_TO_TICKS(x) (x)\n',
       'freertos/task.h':'#pragma once\nint xTaskCreate(void(*)(void*),const char*,unsigned,void*,unsigned,void*);\nvoid vTaskDelete(void*);\n',
+      'esp_random.h':'#pragma once\n#include <cstdint>\nuint32_t esp_random();\n',
       'esp_timer.h':'#pragma once\n#include <cstdint>\nint64_t esp_timer_get_time();\n',
       'driver/usb_serial_jtag.h':'''#pragma once
 #include <cstddef>
@@ -27,6 +28,7 @@ int usb_serial_jtag_write_bytes(const void*,size_t,uint32_t);
     src.write_text(r'''
 #include "firmware/main/local_terminal/usb_serial_link.h"
 #include "firmware/main/local_terminal/usb_wire.h"
+#include "firmware/main/local_terminal/usb_link_envelope.h"
 #include "driver/usb_serial_jtag.h"
 #include <atomic>
 #include <cassert>
@@ -38,17 +40,20 @@ int usb_serial_jtag_write_bytes(const void*,size_t,uint32_t);
 #include <vector>
 std::atomic<bool> installed=false,attached=true,hold_read=false,in_read=false,stall=false;
 std::atomic<int> stopped=0,closed=0,received=0;
+bool install_fail=false,task_fail=false;
 std::atomic<int64_t> clock_us=0;
 std::mutex io;std::vector<uint8_t> input,output;
 std::vector<std::thread> threads;
 int xTaskCreate(void(*fn)(void*),const char*,unsigned,void* arg,unsigned,void*) {
+ if(task_fail)return 0;
  threads.emplace_back([=]{fn(arg);});return 1;
 }
 void vTaskDelete(void*) {++stopped;}
+uint32_t esp_random(){static uint32_t id=122;return ++id;}
 int64_t esp_timer_get_time(){return clock_us.fetch_add(10000);}
 bool usb_serial_jtag_is_driver_installed(){return installed;}
 bool usb_serial_jtag_is_connected(){return attached;}
-int usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t* c){assert(c->tx_buffer_size==512&&c->rx_buffer_size==512);installed=true;return 0;}
+int usb_serial_jtag_driver_install(usb_serial_jtag_driver_config_t* c){assert(c->tx_buffer_size==512&&c->rx_buffer_size==512);if(install_fail)return -1;installed=true;return 0;}
 int usb_serial_jtag_driver_uninstall(){installed=false;return 0;}
 int usb_serial_jtag_write_bytes(const void* p,size_t size,uint32_t){
  if(stall)return 0;
@@ -62,12 +67,16 @@ int usb_serial_jtag_read_bytes(void* p,uint32_t n,uint32_t){
 }
 template<class F> void wait(F f){auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);while(!f()){assert(std::chrono::steady_clock::now()<deadline);std::this_thread::yield();}}
 int main(){
+ attached=false;{UsbSerialLink bad;assert(!bad.Connect());}attached=true;
+ installed=true;{UsbSerialLink bad;assert(!bad.Connect());}installed=false;
+ install_fail=true;{UsbSerialLink bad;assert(!bad.Connect());}install_fail=false;
+ task_fail=true;{UsbSerialLink bad;assert(!bad.Connect());assert(!installed);}task_fail=false;
  {
   UsbSerialLink link;link.OnData([](const char* p,size_t n,bool binary){assert(binary&&std::string(p,n)=="reply");++received;});
   link.OnDisconnected([]{++closed;});assert(link.Connect());assert(link.Send("hello"));
-  wait([]{std::lock_guard<std::mutex> l(io);return output.size()==17;});
-  {std::lock_guard<std::mutex> l(io);UsbWire::Decoder d;int calls=0;for(auto b:output)d.Byte(b,[&](uint8_t k,const uint8_t* p,size_t n){assert(k==1&&std::string(reinterpret_cast<const char*>(p),n)=="hello");++calls;});assert(calls==1);
-   uint8_t out[100];auto n=UsbWire::Encode(2,reinterpret_cast<const uint8_t*>("reply"),5,out,sizeof out);input.assign(out,out+n);}
+  wait([]{std::lock_guard<std::mutex> l(io);return output.size()==25;});
+  {std::lock_guard<std::mutex> l(io);UsbWire::Decoder d;int calls=0;for(auto b:output)d.Byte(b,[&](uint8_t k,const uint8_t* p,size_t n){bool binary=false;assert(UsbLinkEnvelope::Decode(124,k,p,n,binary));assert(!binary&&std::string(reinterpret_cast<const char*>(p),n)=="hello");++calls;});assert(calls==1);
+   uint8_t out[100];auto n=UsbLinkEnvelope::Encode(124,true,reinterpret_cast<const uint8_t*>("reply"),5,out,sizeof out);input.assign(out,out+n);}
   wait([]{return received==1;});
  }
  wait([]{return stopped==1;});assert(!installed&&closed==0);

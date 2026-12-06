@@ -64,3 +64,12 @@ int main() {
     assert result.stderr==b'3'
     assert result.stdout==wire
     assert Decoder().feed(result.stdout)==messages
+
+@pytest.mark.parametrize('message',['你好肥鱼',b'packet',b''])
+def test_link_envelope_preserves_type_and_nonce(message):
+    from passport_assistant.usb_wire import wrap_link,unwrap_link
+    assert unwrap_link(wrap_link(message,123))==(123,message)
+    assert unwrap_link(message)==(0,message)
+    for nonce in (0,False,-1,2**32):
+        with pytest.raises(ValueError):wrap_link(message,nonce)
+    with pytest.raises(ValueError):wrap_link(b'x'*4089,1)

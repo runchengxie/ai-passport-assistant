@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import contextlib
 import fcntl
+import json
 import os
 from pathlib import Path
 import ssl
@@ -11,7 +12,7 @@ import tty
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedOK
 from .config import Config
-from .usb_wire import Decoder, encode, MAX_PAYLOAD
+from .usb_wire import Decoder, encode, MAX_PAYLOAD, wrap_link, unwrap_link
 
 
 IO_TIMEOUT = 5
@@ -82,34 +83,80 @@ class SerialPort:
 
 async def bridge(port, uri, token, *, ssl_context=None):
     serial = SerialPort(port)
-    try:
-        options = dict(additional_headers={'Authorization': f'Bearer {token}'}, proxy=None,
-                       max_size=MAX_PAYLOAD, max_queue=4, write_limit=8192,
-                       open_timeout=5, close_timeout=2, ping_interval=20, ping_timeout=20)
-        if ssl_context is not None:
-            options['ssl'] = ssl_context
-        async with connect(uri, **options) as ws:
-            async def upload():
-                decoder = Decoder()
-                while True:
-                    for message in decoder.feed(await serial.read()):
-                        async with asyncio.timeout(IO_TIMEOUT):
-                            await ws.send(message)
-            async def download():
-                async for message in ws:
-                    await serial.write(encode(message))
-            tasks = [asyncio.create_task(upload()), asyncio.create_task(download())]
+    ws = None
+    reading = download_task = None
+    options = dict(additional_headers={'Authorization': f'Bearer {token}'}, proxy=None,
+                   max_size=MAX_PAYLOAD - 8, max_queue=4, write_limit=8192,
+                   open_timeout=5, close_timeout=2, ping_interval=20, ping_timeout=20)
+    if ssl_context is not None:
+        options['ssl'] = ssl_context
+
+    async def download(connection, link):
+        async for message in connection:
+            wire = encode(wrap_link(message, link) if link else message)
+            # Finish an old frame before replacing a session; never splice frames.
+            writing = asyncio.create_task(serial.write(wire))
             try:
-                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-                for task in done:
-                    with contextlib.suppress(ConnectionClosedOK):
-                        task.result()
-            finally:
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
+                await asyncio.shield(writing)
+            except asyncio.CancelledError:
+                await writing
+                raise
+
+    async def stop_download():
+        if download_task:
+            download_task.cancel()
+            result, = await asyncio.gather(download_task, return_exceptions=True)
+            if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                raise result
+
+    try:
+        ws = await connect(uri, **options)
+        link = 0
+        hello_seen = False
+        decoder = Decoder()
+        download_task = asyncio.create_task(download(ws, link))
+        reading = asyncio.create_task(serial.read())
+        while True:
+            done, _ = await asyncio.wait((reading, download_task), return_when=asyncio.FIRST_COMPLETED)
+            if download_task in done:
+                with contextlib.suppress(ConnectionClosedOK):
+                    download_task.result()
+                return
+            messages = decoder.feed(reading.result())
+            reading = asyncio.create_task(serial.read())
+            for raw in messages:
+                incoming_link, message = unwrap_link(raw)
+                hello = False
+                if isinstance(message, str):
+                    try:
+                        body = json.loads(message)
+                        hello = isinstance(body, dict) and body.get('type') == 'hello'
+                    except (ValueError, TypeError):
+                        pass
+                if incoming_link != link and not hello:
+                    continue  # A retired device link cannot send into the new session.
+                if hello and (hello_seen or incoming_link != link):
+                    await stop_download()
+                    await ws.close()
+                    ws = await connect(uri, **options)
+                    link = incoming_link
+                    download_task = asyncio.create_task(download(ws, link))
+                if hello:
+                    hello_seen = True
+                async with asyncio.timeout(IO_TIMEOUT):
+                    await ws.send(message)
     finally:
-        serial.close()
+        if reading:
+            reading.cancel()
+            await asyncio.gather(reading, return_exceptions=True)
+        try:
+            await stop_download()
+        finally:
+            try:
+                if ws is not None:
+                    await ws.close()
+            finally:
+                serial.close()
 
 
 def main():

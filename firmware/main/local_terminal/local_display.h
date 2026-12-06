@@ -87,8 +87,8 @@ public:
         SpiLcdDisplay::UpdateStatusBar(update_all);
         DisplayLockGuard lock(this);
         if (network_label_ && status_label_) {
-            lv_obj_set_style_text_font(network_label_, lv_obj_get_style_text_font(status_label_, 0),
-                                       0);
+            lv_obj_set_style_text_font(network_label_,
+                                       lv_obj_get_style_text_font(status_label_, LV_PART_MAIN), 0);
             lv_label_set_text(network_label_, LocalText(LocalKey::UsbMode, zh_));
         }
     }
