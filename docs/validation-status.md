@@ -38,4 +38,8 @@ Self-trained wake-word work is deferred at the owner's request; no official wake
 
 ## Screen-off subtitle check
 
-The [subtitle sleep fix](display-sleep.md) is installed. The owner confirmed a fixed 108-character subtitle, approximately 30-second screen sleep and normal text/whale restoration on wake. The original live service is restored and temporary fixtures are stopped. Exact steady sleep CPU reduction and power remain unquantified.
+The [subtitle sleep fix](display-sleep.md) is installed. The owner confirmed a fixed 108-character subtitle, approximately 30-second screen sleep and normal text/whale restoration on wake. The original live service is restored and temporary fixtures are stopped. The later matched window measured total CPU means 96%→51.083% and LVGL 40.333%→0%; initialization/menu boundary regressions are now covered. Power remains unmeasured.
+
+## Follow-up observation (launch status, 2026-12-06)
+
+An eight-hour read-only serial observation is running on the current ordinary firmware, with automatic numeric reporting after completion. Normal owner use of the live backend remains available; this is not automatic multi-turn voice stress. Actual duration, interruption and resets must be read from the external task manifest/report; no extended stability pass is declared here. Power/battery still require measuring equipment; self-trained wake work remains deferred, and the bounded renderer stays off after failing awake CPU acceptance.

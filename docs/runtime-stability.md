@@ -44,3 +44,15 @@ The exported report includes only known stage/label pairs and numeric counts, ne
 ## Remaining physical work
 
 Repeat longer interactive runs and controlled reconnect/cancel cycles under ordinary timing. Continue using the checked backup/app-only workflow for diagnostic swaps. USB physical unplug/replug, sustained target heap/stack behavior and power/battery measurements remain separate acceptance tasks. See [current device status](validation-status.md), [USB recovery](usb-transport.md), [renderer experiments](deep-runtime-lab.md) and the [custom wake request](wake-word-request.md).
+
+## Current-source follow-up and background observation
+
+The combined revision completed another 5,000 host mock turns (five batches of 1,000): 3,335 completed replies, 1,665 cancellations, 210 connections and 205 within-batch reconnects. All mock generators finalized and all five codec instances released. This uses host libopus and synthetic PCM, reusing pre-encoded input within each batch; it is not target encoder or microphone stress.
+
+Current device source is `1f45bfd`. Display lifecycles and the [controlled sleep CPU comparison](display-sleep.md) are verified. A new eight-hour read-only observation started 2026-12-06 15:26:45 UTC, scheduled to finish 2026-12-07 07:26:45 Asia/Shanghai if uninterrupted. It records idle or normal owner use; the observer initiates no model calls or microphone uploads.
+
+Capture and completion analysis run as separate transient user services from stable external release paths, independent of task worktrees. Raw logs remain private and are not committed/uploaded; they may contain conversation text printed by the badge. Capture is bounded to eight hours/128 MiB with no reconnect. Unplug, cancellation or insufficient heartbeats are visible and cannot count as full observation. Physical serial open/close can have driver control-line effects; PTYs cannot prove reset-free hardware behavior.
+
+The generated recorder passed eight real-PTY cases covering duration/size limits, cancellation, disconnect, empty data, changed device binding, existing readers and CLI signals. The numeric finalizer has six cases for complete/cancelled/empty/unfinished/tampered input and retry after staged-write failure. It freezes one bounded byte prefix, distinguishes observed counts from stale producer counters, atomically publishes complete reports, and checks capture integrity/numeric records/known fault headers, **never automatically accepting stability**. These are externally generated experiment artifacts: producer hashes and firmware source labels are separate, and caller labels are not device attestation.
+
+The external `display-lifecycle-20261206` directory retains `cpu-comparison.json` and `soak-8h-v1`; the completion report will be generated after observation stops. Its task manifest records user-service names for `systemctl --user status` or `systemctl --user stop`. The earlier allocator fault remains unexplained; non-reproduction here is not a fix. Power and battery acceptance still require physical measurement.
