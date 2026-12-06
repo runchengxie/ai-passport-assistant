@@ -47,8 +47,10 @@ struct Reader {
     return true;
   }
 };
+static bool fail_backing_reads = false;
 static bool ReadBacking(const void *context, size_t offset, void *output,
                         size_t size) {
+  if (fail_backing_reads) return false;
   auto *file = static_cast<FILE *>(const_cast<void *>(context));
   return !fseek(file, offset, SEEK_SET) && fread(output, 1, size, file) == size;
 }
@@ -199,6 +201,43 @@ int main(int argc, char **argv) {
         }
       }
     }
+    Require(bounded_whale::SetFrame(last_view));
+    auto *partial_image = lv_image_create(root);
+    lv_image_set_src(partial_image, bounded_whale::Source());
+    lv_image_set_scale(partial_image, 384);
+    lv_image_set_pivot(partial_image, 0, 0);
+    lv_obj_set_pos(partial_image, 0, H - 2);
+    const auto before_partial = bounded_whale::Statistics();
+    lv_obj_invalidate(root);
+    lv_refr_now(display);
+    const auto partial_bytes = bounded_whale::Statistics().source_bytes - before_partial.source_bytes;
+    const auto stream_bytes = last_view.color_bytes + last_view.alpha_bytes;
+    if (stream_bytes > 4096) Require(partial_bytes <= stream_bytes + 3072);
+    lv_obj_delete(partial_image);
+    Require(bounded_whale::SetFrame(last_view));
+    auto *late_failure_image = lv_image_create(root);
+    lv_image_set_src(late_failure_image, bounded_whale::Source());
+    lv_image_set_scale(late_failure_image, 384);
+    lv_obj_invalidate(root);
+    lv_refr_now(display);  // Complete initial validation and a successful render.
+    const auto before_late_failure = bounded_whale::Statistics();
+    fail_backing_reads = true;
+    lv_obj_invalidate(root);
+    lv_refr_now(display);  // Rendering I/O fails after the cached validation.
+    fail_backing_reads = false;
+    const auto after_late_failure = bounded_whale::Statistics();
+    Require(after_late_failure.blank > before_late_failure.blank);
+    lv_obj_invalidate(root);
+    lv_refr_now(display);  // Restoring I/O alone must not revive a poisoned view.
+    const auto poisoned = bounded_whale::Statistics();
+    Require(poisoned.source_reads == after_late_failure.source_reads);
+    Require(poisoned.validation_attempts == before_late_failure.validation_attempts);
+    for (auto pixel : screen) Require(pixel == background);
+    Require(bounded_whale::SetFrame(last_view));
+    lv_obj_invalidate(root);
+    lv_refr_now(display);
+    Require(bounded_whale::Statistics().validation_attempts == poisoned.validation_attempts + 1);
+    lv_obj_delete(late_failure_image);
     auto mutable_view = last_view;
     mutable_view.immutable_backing = false;
     Require(bounded_whale::SetFrame(mutable_view));

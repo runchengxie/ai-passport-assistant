@@ -459,7 +459,11 @@ static bool RenderTask(lv_draw_task_t* task) {
             }
         }
     }
-    ok = ok && workspace.rows.Finish() && !workspace.color.failed && !workspace.alpha.failed;
+    // A separate full cursor already verified an immutable frame. Do not
+    // decode its invisible tail again for each display fragment.
+    if (!frame.immutable_backing)
+        ok = ok && workspace.rows.Finish();
+    ok = ok && !workspace.rows.Failed() && !workspace.color.failed && !workspace.alpha.failed;
     if (!ok && frame.immutable_backing)
         validation = Validation::Failed;
     workspace_storage.reset();
