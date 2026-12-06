@@ -35,7 +35,7 @@ class CompanionScene {
             const auto s = bounded_whale::Statistics();
             ESP_LOGI("BoundedWhale",
                      "tasks=%llu blank=%llu rejected=%llu workspace=%u total_us=%llu max_us=%llu "
-                     "source_bytes=%llu source_reads=%llu",
+                     "source_bytes=%llu source_reads=%llu validations=%llu",
                      static_cast<unsigned long long>(s.tasks),
                      static_cast<unsigned long long>(s.blank),
                      static_cast<unsigned long long>(s.rejected_updates),
@@ -43,7 +43,8 @@ class CompanionScene {
                      static_cast<unsigned long long>(s.draw_total_us),
                      static_cast<unsigned long long>(s.draw_max_us),
                      static_cast<unsigned long long>(s.source_bytes),
-                     static_cast<unsigned long long>(s.source_reads));
+                     static_cast<unsigned long long>(s.source_reads),
+                     static_cast<unsigned long long>(s.validation_attempts));
         }
 #endif
         auto phase = state_.Phase();
