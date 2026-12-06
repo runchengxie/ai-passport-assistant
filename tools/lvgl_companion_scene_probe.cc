@@ -74,13 +74,36 @@ int main(int argc, char **argv) {
   }
 #endif
   assert(source_frees == source_allocations);
+  const auto cycle_allocations_before = source_allocations;
+  constexpr unsigned lifecycle_cycles = 1000;
+  const auto children_before = lv_obj_get_child_count(root);
+  for (unsigned i = 0; i < lifecycle_cycles; ++i) {
+    {
+      CompanionScene cycle(root, nullptr);
+      cycle.Visible(false);
+      cycle.Set(CompanionPhase::Thinking, false);
+      cycle.Visible(true);
+      cycle.Set(CompanionPhase::Idle, false);
+      cycle.Visible(false);
+    }
+    assert(source_frees == source_allocations);
+    assert(lv_obj_get_child_count(root) == children_before);
+  }
+  const auto lifecycle_source_allocations =
+      source_allocations - cycle_allocations_before;
+#if CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
+  assert(lifecycle_source_allocations == 0);
+#else
+  assert(lifecycle_source_allocations == lifecycle_cycles);
+#endif
   fclose(output);
   lv_display_delete(display);
   lv_deinit();
 #if CONFIG_AI_PASSPORT_BOUNDED_RENDER_EXPERIMENT
   assert(bounded_whale::Source() == nullptr);
 #endif
-  printf(
-      "{\"primary_source_allocations\":%zu,\"total_source_allocations\":%zu}\n",
-      before, source_allocations);
+  printf("{\"primary_source_allocations\":%zu,\"total_source_allocations\":%zu,"
+         "\"lifecycle_cycles\":%u,\"lifecycle_source_allocations\":%zu}\n",
+         before, source_allocations, lifecycle_cycles,
+         lifecycle_source_allocations);
 }
