@@ -1,0 +1,7 @@
+# Bounded USB incomplete-frame recovery
+
+Both USB decoders will discard pending partial frame state after six seconds of total frame time. This exceeds the MCU's 500 ms and host's five-second single-frame send limits. Incoming fragments never extend the deadline. Expiration leaves completed frames and link/session handling unchanged; the next prefix can begin a fresh frame. No replay, automatic reconnect, or Wi-Fi failover is added.
+
+Callers supply monotonic milliseconds explicitly. A decoder exposes an idle expiration check; a backwards clock discards pending state rather than extending its lifetime. Start the deadline at the first retained possible prefix byte and reset after completed/rejected framing consumes that candidate. Decoder storage stays bounded. The Python bridge keeps one outstanding serial read, uses a bounded wait while partial data exists, and expires on idle; cancellation still closes that read and restores the port. The MCU checks expiration during its existing polling loop.
+
+Plan: first add shared deterministic Python/C++ timing scenarios (legal fragmented frame, stalled plausible length followed by fresh frame, total-time drip feeding, rollback, completed frames, maximum storage). Add bridge idle/cancellation and actual worker idle-recovery coverage. Implement the narrow decoder/caller changes, update both USB guides, then run full Python and vendor suites. Parent owns actual C3 build/device validation.

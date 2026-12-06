@@ -75,7 +75,14 @@ int main(){
   UsbSerialLink link;link.OnData([](const char* p,size_t n,bool binary){assert(binary&&std::string(p,n)=="reply");++received;});
   link.OnDisconnected([]{++closed;});assert(link.Connect());assert(link.Send("hello"));
   wait([]{std::lock_guard<std::mutex> l(io);return output.size()==25;});
-  {std::lock_guard<std::mutex> l(io);UsbWire::Decoder d;int calls=0;for(auto b:output)d.Byte(b,[&](uint8_t k,const uint8_t* p,size_t n){bool binary=false;assert(UsbLinkEnvelope::Decode(124,k,p,n,binary));assert(!binary&&std::string(reinterpret_cast<const char*>(p),n)=="hello");++calls;});assert(calls==1);
+  {std::lock_guard<std::mutex> l(io);UsbWire::Decoder d;int calls=0;for(auto b:output)d.Byte(b,0,[&](uint8_t k,const uint8_t* p,size_t n){bool binary=false;assert(UsbLinkEnvelope::Decode(124,k,p,n,binary));assert(!binary&&std::string(reinterpret_cast<const char*>(p),n)=="hello");++calls;});assert(calls==1);
+   input={0,'A','P','U','1',2,0,16};} // plausible but damaged 4096-byte length
+  wait([]{std::lock_guard<std::mutex> l(io);return input.empty();});
+  auto observed=clock_us.load();wait([&]{return clock_us>=observed+30000;});
+  clock_us+=7000000;observed=clock_us.load();
+  wait([&]{return clock_us>=observed+30000;}); // existing idle polls expire pending frame
+  assert(received==0&&closed==0&&link.IsConnected());
+  {std::lock_guard<std::mutex> l(io);
    uint8_t out[100];auto n=UsbLinkEnvelope::Encode(124,true,reinterpret_cast<const uint8_t*>("reply"),5,out,sizeof out);input.assign(out,out+n);}
   wait([]{return received==1;});
  }
