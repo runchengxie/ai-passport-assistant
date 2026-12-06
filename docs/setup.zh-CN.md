@@ -47,6 +47,31 @@ PY
 
 个人配置、Wi-Fi 密码、令牌、备份和录音应保存在仓库外。设备令牌与 OpenAI API Key 相互独立。
 
+## 启动前检查
+
+完成环境安装、私有配置和 PCM 音频准备后，运行：
+
+```sh
+python -m passport_assistant.doctor
+```
+
+跨平台 Python 检查默认使用已有的绝对路径环境变量 `CONFIG_ROOT` 和 `DATA_ROOT`。也可传入 `--config /path/to/server.toml --audio /path/to/speech.pcm`，路径有空格时加引号。PowerShell 环境变量写作 `$env:CONFIG_ROOT` 和 `$env:DATA_ROOT`；Windows 虚拟环境用 `Scripts/Activate.ps1` 激活，也可直接调用其中的 Python。需安装 Python 能找到的 libopus 库。ffmpeg 用于准备音频，播放已有 PCM 文件不需要它。
+
+工具只读取所选服务端配置、可选 TLS 文件和音频，检查运行依赖与 libopus 编解码，并隐藏配置值。不会创建文件、读取供应商凭据、探测端口或设备，也不会启动服务。退出码 0 表示这些检查通过，1 表示输入或依赖需要处理。原始 PCM 无法证明采样率和声道数，必须自行准备 16 kHz 单声道 PCM16。检查通过不代表设备连通、防火墙放行、固件兼容或实际声音正常。
+
+加上 `--start-offline` 才会在检查通过后，用同一组配置和音频启动已有后端。后端监听配置的地址，返回预录音频；按 Ctrl+C 停止。该选项不启用付费服务，也不启动 USB 桥接。
+
+固件需另行选择，检查工具不识别或安装固件：
+
+| 版本 | 用途 |
+| --- | --- |
+| `ai-passport-local` | 通过按键操作的 Wi-Fi 后端联调。 |
+| `ai-passport-standalone` | 带独立界面的固件，仍需电脑后端。 |
+| `ai-passport-standalone-wakenet` | 显式选择的唤醒词版本，使用前阅读验收边界。 |
+| `ai-passport-standalone-usb` | 独立的实验性 USB 固件与桥接，不会自动切换 Wi-Fi。 |
+
+改动设备前，请阅读[独立固件](standalone-firmware.zh-CN.md)、[USB 通道](usb-transport.zh-CN.md)和[受保护的恢复流程](recovery.zh-CN.md)。真实语音服务仍须单独显式启用。
+
 启动后端：
 
 ```sh
