@@ -64,7 +64,7 @@ def generate(vendor):
         'int src_w=96,src_h=112,dest_w=dest_area->x2-dest_area->x1+1,dest_h=dest_area->y2-dest_area->y1+1; bool is_rotated=false; int32_t xs_ups=0,ys_ups=0,ys_ups_start=0,ys_step_256_original=0,xs_step_256=0,ys_step_256=0;',
         mapping,
         'uint16_t c[144]{}; uint8_t a[144]{}; if(bounded) sample_rows(src,96,112,192,xs_ups,ys_ups,xs_step_256,ys_step_256,dest_w,c,a,true,true); else transform_rgb565a8(src,96,112,192,xs_ups,ys_ups,xs_step_256,ys_step_256,dest_w,c,a,true,true);',
-        'for(int x=0;x<dest_w;++x) { uint16_t bg=uint16_t((x+dest_area->x1)*173+(y+dest_area->y1)*379); output[y*dest_w+x]=bg; } Blend(c,output+y*dest_w,a,dest_w);',
+        'if(bounded) { Require(!cache->Failed()); } for(int x=0;x<dest_w;++x) { uint16_t bg=uint16_t((x+dest_area->x1)*173+(y+dest_area->y1)*379); output[y*dest_w+x]=bg; } Blend(c,output+y*dest_w,a,dest_w);',
         '} }'])
 
 
@@ -95,7 +95,7 @@ def main():
                   helper_source_sha256={name: hashlib.sha256((repo / name).read_bytes()).hexdigest()
                                         for name in ('firmware/main/local_terminal/frame_rle.h',
                                                      'firmware/main/local_terminal/frame_rle_stream.h',
-                                                     'firmware/main/local_terminal/frame_sample_stream.h',
+                                                     'firmware/main/local_terminal/frame_sample_cache.h',
                                                      'tools/lvgl_row_render_probe.cc',
                                                      'tools/lvgl_row_render_probe.py')},
                   host_seconds=time.perf_counter() - started, pack_sha256=hashlib.sha256(args.pack.read_bytes()).hexdigest(),

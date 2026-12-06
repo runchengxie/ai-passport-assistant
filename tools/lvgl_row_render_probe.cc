@@ -1,6 +1,6 @@
 // Host experiment template; lvgl_row_render_probe.py injects pinned LVGL code.
 #include "frame_rle.h"
-#include "frame_sample_stream.h"
+#include "frame_sample_cache.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -52,7 +52,7 @@ struct Reader {
     return true;
   }
 };
-using Cache = FrameSampleStream<Reader, 96, 112>;
+using Cache = FrameSampleCache<Reader, 96, 112>;
 Cache *cache = nullptr;
 struct Workspace {
   Reader color, alpha;
