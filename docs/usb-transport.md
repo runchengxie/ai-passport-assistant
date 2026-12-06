@@ -41,7 +41,7 @@ The worker owns the driver until exit; main/audio tasks only enqueue. Partial wr
 
 Device messages use the8-byte `UL2` session envelope described in the [device design](superpowers/specs/2026-12-06-usb-device-design.md); usable application payload is4088 bytes. New link nonces reject retired downstream frames. The bridge replaces its backend session on a fresh hello and completes an in-flight frame before switching writers. Legacy unwrapped host-test messages remain supported by the bridge.
 
-USB SOF only indicates host attachment, not an open bridge. Physical unplug is detected by the worker; closing only the computer program may be detected on the next bounded send or existing inactivity timeout. Do not infer seamless reconnection or60-second device reliability from host tests. Physical voice, long recording, long reply, cancellation, unplug/replug, actual heap/stack and throughput remain pending until the device is available.
+USB SOF only indicates host attachment, not an open bridge. Physical unplug is detected by the worker; closing only the computer program may be detected on the next bounded send or existing inactivity timeout. Do not infer seamless reconnection or60-second device reliability from host tests. Physical voice, long recording, long reply, cancellation, unplug/replug, actual heap/stack and throughput remain pending physical acceptance.
 
 ## Owner device installation record
 
