@@ -102,10 +102,11 @@ def test_late_initialization_and_menu_close_cannot_show_sleeping_scene(tmp_path)
 #define ESP_LOGI(...) ((void)0)
 struct DisplayLockGuard {explicit DisplayLockGuard(void*){}};
 struct Settings {explicit Settings(const char*){}bool GetBool(const char*,bool d){return d;}};
-// Only the scene boundary is adapted; visibility uses actual LVGL objects.
+// InitializeCompanion/OpenMenu/CloseMenu/sleep/subtitle methods are production code.
+// Scene, layout/status/render, settings, base clearing and locks are adapters.
 // Actual CompanionScene allocation/lifecycle has its separate integration probe.
 struct CompanionScene {
- lv_obj_t* root;CompanionScene(lv_obj_t* parent,lv_obj_t*):root(lv_obj_create(parent)){}
+ lv_obj_t* root;CompanionScene(lv_obj_t* parent,lv_obj_t*,bool visible=true):root(lv_obj_create(parent)){Visible(visible);}
  ~CompanionScene(){lv_obj_delete(root);}
  void Set(int,bool){}
  void Visible(bool v){if(v)lv_obj_remove_flag(root,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(root,LV_OBJ_FLAG_HIDDEN);}

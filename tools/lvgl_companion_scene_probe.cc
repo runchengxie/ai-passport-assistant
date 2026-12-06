@@ -3,11 +3,35 @@
 #include <array>
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <vector>
 std::vector<uint8_t> flash;
 size_t source_allocations = 0, source_frees = 0;
+// Actual production initializer against the actual CompanionScene and LVGL.
+// Board settings, locking and unrelated layout ownership stay host adapters.
+struct DisplayLockGuard {
+  explicit DisplayLockGuard(void *) {}
+};
+struct Settings {
+  explicit Settings(const char *) {}
+  bool GetBool(const char *, bool d) { return d; }
+};
+class LocalDisplayInitProbe {
+public:
+  bool zh_ = false, menu_ = false, power_save_ = false;
+  std::unique_ptr<int> gif_controller_;
+  std::unique_ptr<CompanionScene> scene_;
+  lv_obj_t *emoji_box_ = nullptr, *status_label_ = nullptr,
+           *emoji_label_ = nullptr, *emoji_image_ = nullptr;
+  CompanionPhase phase_ = CompanionPhase::Listening;
+  bool IsSetupUICalled() { return true; }
+  void ApplyLayout() {}
+  void InitializeCompanion();
+};
+#include "local_display_init.inc"
 static std::array<uint16_t, 240 * 320> screen;
 static void flush(lv_display_t *display, const lv_area_t *area,
                   uint8_t *bytes) {
@@ -96,6 +120,31 @@ int main(int argc, char **argv) {
 #else
   assert(lifecycle_source_allocations == lifecycle_cycles);
 #endif
+  // A newly constructed hidden scene must not claim the shared menu heading,
+  // including a listening phase and absent assets. Hiding after Tick is too
+  // late.
+  const auto saved_flash = flash;
+  for (bool missing : {false, true}) {
+    if (missing)
+      flash.clear();
+    for (bool menu : {false, true}) {
+      auto *heading = lv_label_create(root);
+      lv_label_set_text(heading, "Settings");
+      {
+        LocalDisplayInitProbe probe;
+        probe.emoji_box_ = root;
+        probe.status_label_ = heading;
+        probe.menu_ = menu;
+        probe.power_save_ = !menu;
+        probe.InitializeCompanion();
+        assert(probe.scene_);
+        assert(std::strcmp(lv_label_get_text(heading), "Settings") == 0);
+      }
+      lv_obj_delete(heading);
+      assert(source_frees == source_allocations);
+    }
+  }
+  flash = saved_flash;
   fclose(output);
   lv_display_delete(display);
   lv_deinit();
