@@ -25,3 +25,17 @@ Require verified model files, compatible inference interface and a pinned source
 > Request: “你好肥鱼” (nǐ hǎo féi yú) for the open-source personal whale companion linked above. Target ESP32-C3 without PSRAM, ESP-IDF6.1.1, ESP-SR2.4.7,16 kHz mono. Please confirm whether a WakeNet9s-compatible model can be supplied, including model files, inference interface, SDK compatibility, redistribution license and any fee. The project retains `wn9s_nihaoxiaozhi` until resource, detection, false-wake and fallback validation passes.
 
 This is prepared public text awaiting the owner's decision to submit. It contains no account, secret, recording or device identity. Without a compatible replacement model, the installed phrase remains “你好小智”.
+
+## Model intake and measured comparison
+
+Once an explicitly obtained candidate is available, keep its original files and redistribution terms in the external project data directory. Record the vendor/source revision, supplied model name, intended ESP-SR version and file SHA256 values. Do not install a file just because its directory name contains the desired phrase.
+
+```sh
+python tools/audit_wake_model.py "$CANDIDATE_MODEL_DIRECTORY" \
+  --byte-budget "$WAKE_MODEL_BUDGET_BYTES" \
+  --output "$DATA_ROOT/ai-passport/experiments/candidate-wake-inventory.json"
+```
+
+Choose the byte budget from the actual candidate build's resource allocation. This command inventories `_MODEL_INFO_`, `wn9_index` and `wn9_data`; it does not authenticate the model, establish its license, execute inference, validate the SDK ABI or prove runtime RAM fits. A C3 target build and guarded physical comparison are still required.
+
+The planned comparison uses the existing model as a baseline: 20 ordinary-volume attempts per near/normal-distance and quiet/background-noise condition, plus at least 30 minutes of ordinary non-wake speech/playback observation. Record attempted/detected phrases, false activations and internal wake-event-to-record-start timing; software event timing is not acoustic latency. These are proposed trial counts, not completed results. Repeat capture/cancel/rearm and failure-to-button fallback before considering replacement. Keep only numeric results by default; no recordings or external uploads are required by this plan.
