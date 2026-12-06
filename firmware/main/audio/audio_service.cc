@@ -235,7 +235,19 @@ void AudioService::AudioInputTask() {
                                                   AS_EVENT_WAKE_WORD_RUNNING |
                                                   AS_EVENT_AUDIO_PROCESSOR_RUNNING;
 
+#if CONFIG_LOCAL_STANDALONE
+    // Both engines currently borrow Feed() input. Keep only this task's scratch;
+    // a future consuming engine can still take it through the existing rvalue API.
+    std::vector<int16_t> engine_input;
+#endif
+
     while (true) {
+#if CONFIG_LOCAL_STANDALONE
+        if ((xEventGroupGetBits(event_group_) &
+             (AS_EVENT_WAKE_WORD_RUNNING | AS_EVENT_AUDIO_PROCESSOR_RUNNING)) == 0) {
+            std::vector<int16_t>().swap(engine_input);
+        }
+#endif
         EventBits_t bits = xEventGroupWaitBits(
             event_group_, kAudioInputActiveBits | AS_EVENT_AUDIO_INPUT_STOP_REQUEST, pdFALSE,
             pdFALSE, portMAX_DELAY);
@@ -303,7 +315,12 @@ void AudioService::AudioInputTask() {
 #if CONFIG_LOCAL_VOICE_TERMINAL
             const auto capture_generation = capture_boundary_.BeginRead();
 #endif
+#if CONFIG_LOCAL_STANDALONE
+            auto& data = engine_input;
+            data.clear();  // Rejected generations and failed reads never reuse sample contents.
+#else
             std::vector<int16_t> data;
+#endif
             if (ReadAudioData(data, 16000, samples)) {
 #if CONFIG_LOCAL_VOICE_TERMINAL
                 auto frame = capture_boundary_.Accept(capture_generation);
@@ -311,6 +328,12 @@ void AudioService::AudioInputTask() {
                     continue;  // Never feed idle/previous-turn samples into a new recording.
 #endif
                 audio_engine_->Feed(std::move(data));
+#if CONFIG_LOCAL_STANDALONE
+                if ((xEventGroupGetBits(event_group_) &
+                     (AS_EVENT_WAKE_WORD_RUNNING | AS_EVENT_AUDIO_PROCESSOR_RUNNING)) == 0) {
+                    std::vector<int16_t>().swap(engine_input);
+                }
+#endif
                 continue;
             }
         }
