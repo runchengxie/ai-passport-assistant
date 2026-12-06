@@ -17,7 +17,7 @@ PYTHONPATH=backend python -m passport_assistant.usb_bridge \
 
 This command does not start a backend. It uses its configured bind address (loopback for wildcard binds), token and port. TLS uses the configured certificate as the trust anchor and requires a matching certificate identity. No token is sent to the serial device. No automatic reconnect, replay, transcript or audio persistence occurs. A stopped/failed link requires starting a new bridge/session.
 
-Messages are limited to4096 bytes, serial reads to256 bytes, WebSocket receive queue to4 messages, and each send/write operation to5 seconds. Partial writes are retried without duplicating bytes; disconnect, deadline or cancellation closes both directions and attempts to restore serial settings. Data corruption is checked with CRC32; CRC is not authentication. USB requires physical-access trust.
+Messages are limited to4096 bytes, serial reads to256 bytes, WebSocket receive queue high-water mark to4 frames, and each send/write operation to5 seconds. Partial writes are retried without duplicating bytes; disconnect, deadline or cancellation closes both directions and attempts to restore serial settings. Data corruption is checked with CRC32; CRC is not authentication. USB requires physical-access trust.
 
 The bounded decoder discards boot noise and bad headers/checksums/UTF-8, but a damaged **in-range length** can hold subsequent bytes until the declared frame length is available. There is no incomplete-frame deadline; recovery is not guaranteed at the immediately following frame. Restarting the bridge resets parsing. Production device integration must explicitly address this failure policy. Application logs must not share the framed channel; noise recovery is not a log multiplexing design.
 

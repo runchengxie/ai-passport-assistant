@@ -41,12 +41,14 @@ def test_portable_cpp_codec_matches_python_and_recovers(tmp_path):
 #include <cstdio>
 int main() {
     UsbWire::Decoder decoder;
-    int byte;
-    while ((byte=std::getchar())!=EOF) decoder.Byte(uint8_t(byte), [](uint8_t kind,const uint8_t* p,size_t n) {
+    int byte; unsigned calls=0;
+    while ((byte=std::getchar())!=EOF) decoder.Byte(uint8_t(byte), [&](uint8_t kind,const uint8_t* p,size_t n) {
+        ++calls;
         std::array<uint8_t,UsbWire::kMaxPayload+UsbWire::kOverhead> out;
         auto size=UsbWire::Encode(kind,p,n,out.data(),out.size());
         std::fwrite(out.data(),1,size,stdout);
     });
+    std::fprintf(stderr,"%u",calls);
 }
 ''')
     binary=tmp_path/'probe'
@@ -59,5 +61,6 @@ int main() {
         body=struct.pack('<BH',1,len(payload))+payload
         invalid.append(b'\x00APU1'+body+struct.pack('<I',zlib.crc32(body)))
     result=subprocess.run([str(binary)],input=b'boot'+bytes(corrupt)+b''.join(invalid)+wire,capture_output=True,check=True)
+    assert result.stderr==b'3'
     assert result.stdout==wire
     assert Decoder().feed(result.stdout)==messages
