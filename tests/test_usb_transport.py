@@ -7,7 +7,7 @@ from passport_assistant.usb_wire import Decoder, encode, MAX_PAYLOAD
 def test_fragmented_messages(message):
     wire=encode(message)
     decoder=Decoder(); out=[]
-    for byte in wire:out.extend(decoder.feed(bytes([byte])))
+    for byte in wire:out.extend(decoder.feed(bytes([byte]), 0))
     assert out==[message]
 
 def test_corrupt_noise_oversize_and_unknown_recover():
@@ -16,20 +16,20 @@ def test_corrupt_noise_oversize_and_unknown_recover():
     invalid=b'\x00APU1'+bytes([9])+struct.pack('<H',0)+b'xxxx'
     oversize=b'\x00APU1\x02'+struct.pack('<H',65535)
     decoder=Decoder()
-    assert decoder.feed(b'boot log\n'+bytes(bad)+invalid+oversize+good)==[b'last']
+    assert decoder.feed(b'boot log\n'+bytes(bad)+invalid+oversize+good, 0)==[b'last']
     assert decoder.buffered<=MAX_PAYLOAD+12
 
 def test_invalid_utf8_is_rejected():
     body=b'\x01\x01\x00\xff'
     wire=b'\x00APU1'+body+struct.pack('<I',zlib.crc32(body))
-    assert Decoder().feed(wire+encode('valid'))==['valid']
+    assert Decoder().feed(wire+encode('valid'), 0)==['valid']
 
 def test_size_limit_and_large_input():
     with pytest.raises(ValueError):encode(b'x'*(MAX_PAYLOAD+1))
     decoder=Decoder()
-    assert decoder.feed(b'x'*1000000+encode(b'y'))==[b'y']
+    assert decoder.feed(b'x'*1000000+encode(b'y'), 0)==[b'y']
     assert decoder.buffered==0
-    assert Decoder().feed(encode(b'x'*MAX_PAYLOAD))==[b'x'*MAX_PAYLOAD]
+    assert Decoder().feed(encode(b'x'*MAX_PAYLOAD), 0)==[b'x'*MAX_PAYLOAD]
 
 def test_portable_cpp_codec_matches_python_and_recovers(tmp_path):
     import subprocess
@@ -42,7 +42,7 @@ def test_portable_cpp_codec_matches_python_and_recovers(tmp_path):
 int main() {
     UsbWire::Decoder decoder;
     int byte; unsigned calls=0;
-    while ((byte=std::getchar())!=EOF) decoder.Byte(uint8_t(byte), [&](uint8_t kind,const uint8_t* p,size_t n) {
+    while ((byte=std::getchar())!=EOF) decoder.Byte(uint8_t(byte), 0, [&](uint8_t kind,const uint8_t* p,size_t n) {
         ++calls;
         std::array<uint8_t,UsbWire::kMaxPayload+UsbWire::kOverhead> out;
         auto size=UsbWire::Encode(kind,p,n,out.data(),out.size());
@@ -63,7 +63,7 @@ int main() {
     result=subprocess.run([str(binary)],input=b'boot'+bytes(corrupt)+b''.join(invalid)+wire,capture_output=True,check=True)
     assert result.stderr==b'3'
     assert result.stdout==wire
-    assert Decoder().feed(result.stdout)==messages
+    assert Decoder().feed(result.stdout, 0)==messages
 
 @pytest.mark.parametrize('message',['你好肥鱼',b'packet',b''])
 def test_link_envelope_preserves_type_and_nonce(message):
@@ -90,7 +90,7 @@ int main(){
     auto n=UsbLinkEnvelope::Encode(0x12345678,false,text,sizeof text,output,sizeof output);
     assert(n);std::fwrite(output,1,n,stdout);
     UsbWire::Decoder decoder;int calls=0;
-    for(size_t i=0;i<n;++i)decoder.Byte(output[i],[&](uint8_t kind,const uint8_t* p,size_t size){
+    for(size_t i=0;i<n;++i)decoder.Byte(output[i],0,[&](uint8_t kind,const uint8_t* p,size_t size){
         bool binary=false;auto original=p;auto original_size=size;
         assert(!UsbLinkEnvelope::Decode(5,kind,p,size,binary));
         assert(p==original&&size==original_size);

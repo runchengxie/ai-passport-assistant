@@ -27,7 +27,7 @@ async def test_pty_roundtrip_and_remote_close_restores_port():
             await asyncio.wait_for(task,3)
             os.set_blocking(master,False)
             output=os.read(master,8192)
-            assert Decoder().feed(output)==['{"type":"tts","state":"start"}',b'fixed-opus']
+            assert Decoder().feed(output, 0)==['{"type":"tts","state":"start"}',b'fixed-opus']
             assert received==['{"type":"hello"}',b'capture']
             assert termios.tcgetattr(slave)==before
     finally:
@@ -66,7 +66,7 @@ async def test_existing_session_turn_ids_cancel_and_retry_over_usb():
     async def receive():
         async with asyncio.timeout(3):
             while not pending:
-                try:pending.extend(decoder.feed(os.read(master,256)))
+                try:pending.extend(decoder.feed(os.read(master,256), 0))
                 except BlockingIOError:await asyncio.sleep(.001)
             return pending.pop(0)
     def send(message):os.write(master,encode(json.dumps(message) if isinstance(message,dict) else message))
@@ -189,7 +189,7 @@ async def test_fresh_device_hello_replaces_backend_session():
     async def receive():
         async with asyncio.timeout(2):
             while not pending:
-                try:pending.extend(decoder.feed(os.read(master,256)))
+                try:pending.extend(decoder.feed(os.read(master,256), 0))
                 except BlockingIOError:await asyncio.sleep(.001)
             return json.loads(pending.pop(0))
     try:
@@ -216,7 +216,7 @@ async def test_link_envelope_reconnect_ignores_retired_uplink():
     async def receive():
         async with asyncio.timeout(2):
             while not pending:
-                try:pending.extend(decoder.feed(os.read(master,256)))
+                try:pending.extend(decoder.feed(os.read(master,256), 0))
                 except BlockingIOError:await asyncio.sleep(.001)
             return unwrap_link(pending.pop(0))
     def send(message,link):os.write(master,encode(wrap_link(json.dumps(message),link)))
@@ -235,3 +235,47 @@ async def test_link_envelope_reconnect_ignores_retired_uplink():
             task.cancel()
             with pytest.raises(asyncio.CancelledError):await task
     finally:os.close(master);os.close(slave)
+
+@pytest.mark.asyncio
+async def test_idle_partial_deadline_keeps_one_read_and_closes_cleanly(monkeypatch):
+    import passport_assistant.usb_bridge as module
+    import passport_assistant.usb_wire as wire
+    monkeypatch.setattr(wire, 'FRAME_TIMEOUT_MS', 30)
+    expired = asyncio.Event(); sent = asyncio.Event()
+    reads = asyncio.Queue(); reads.put_nowait(b'\x00APU1\x02\x00\x10')
+    counts = dict(read=0, cancelled=0, serial_closed=0, socket_closed=0)
+    class ObservedDecoder(Decoder):
+        def expire(self, now_ms):
+            before = self.buffered
+            super().expire(now_ms)
+            if before and not self.buffered:
+                expired.set()
+    class Serial:
+        def __init__(self, path): pass
+        async def read(self):
+            counts['read'] += 1
+            try: return await reads.get()
+            except asyncio.CancelledError:
+                counts['cancelled'] += 1
+                raise
+        def close(self): counts['serial_closed'] += 1
+    class Socket:
+        async def send(self, message):
+            assert message == b'fresh'; sent.set()
+        async def close(self): counts['socket_closed'] += 1
+        def __aiter__(self): return self
+        async def __anext__(self): await asyncio.Future()
+    async def connected(*args, **kwargs): return Socket()
+    monkeypatch.setattr(module, 'SerialPort', Serial)
+    monkeypatch.setattr(module, 'connect', connected)
+    monkeypatch.setattr(module, 'Decoder', ObservedDecoder)
+    task = asyncio.create_task(module.bridge('test-only', 'ws://unused', 'test'))
+    try:
+        await asyncio.wait_for(expired.wait(), 1)
+        assert counts['read'] == 2 and counts['cancelled'] == 0
+        reads.put_nowait(encode(b'fresh'))
+        await asyncio.wait_for(sent.wait(), 1)
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError): await task
+    assert counts == dict(read=3, cancelled=1, serial_closed=1, socket_closed=1)

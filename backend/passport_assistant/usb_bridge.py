@@ -114,15 +114,23 @@ async def bridge(port, uri, token, *, ssl_context=None):
         link = 0
         hello_seen = False
         decoder = Decoder()
+        loop = asyncio.get_running_loop()
         download_task = asyncio.create_task(download(ws, link))
         reading = asyncio.create_task(serial.read())
         while True:
-            done, _ = await asyncio.wait((reading, download_task), return_when=asyncio.FIRST_COMPLETED)
+            now_ms = int(loop.time() * 1000)
+            decoder.expire(now_ms)
+            deadline = decoder.deadline_ms
+            timeout = None if deadline is None else max(0, (deadline - now_ms) / 1000)
+            done, _ = await asyncio.wait((reading, download_task), timeout=timeout,
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                continue  # Expire on idle without cancelling or duplicating the pending read.
             if download_task in done:
                 with contextlib.suppress(ConnectionClosedOK):
                     download_task.result()
                 return
-            messages = decoder.feed(reading.result())
+            messages = decoder.feed(reading.result(), int(loop.time() * 1000))
             reading = asyncio.create_task(serial.read())
             for raw in messages:
                 incoming_link, message = unwrap_link(raw)

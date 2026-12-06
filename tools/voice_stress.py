@@ -11,9 +11,25 @@ from passport_assistant.server import serve
 from passport_assistant.turn_protocol import encode_audio, decode_audio
 
 
-async def run(cycles=100):
+async def run(cycles=100, *, with_codec=False):
     if type(cycles) is not int or not 1 <= cycles <= 1000:
         raise ValueError('Cycles must be 1..1000')
+    if type(with_codec) is not bool:
+        raise ValueError('Codec mode must be an explicit boolean')
+    if not with_codec:
+        return await _run(cycles, None)
+    from passport_assistant.audio import OpusCodec
+    with OpusCodec() as codec:
+        report = await _run(cycles, codec)
+    assert codec.encoder is None and codec.decoder is None
+    report['codec_release_verified'] = True
+    return report
+
+
+async def _run(cycles, codec):
+    capture = codec.encode(bytes(1920)) if codec else b'mock-capture'
+    reply = codec.encode(bytes([0, 1]) * 960) if codec else b'mock-opus'
+    capture_decodes = reply_decodes = 0
 
     class Mock:
         def __init__(self):
@@ -25,13 +41,17 @@ async def run(cycles=100):
             self.failure = None
 
         async def respond(self, session):
+            nonlocal capture_decodes
             self.calls += 1
             try:
                 assert session.history == self.expected_history
                 self.history_checks += 1
                 if not self.expected_history:
                     self.reset_checks += 1
-                assert session.audio == [b'mock-capture']
+                assert session.audio == [capture]
+                if codec:
+                    assert len(codec.decode(session.audio[0])) == 1920
+                    capture_decodes += 1
                 self.capture_checks += 1
                 if session.request_id % 3 == 0:
                     self.started.set()
@@ -47,7 +67,7 @@ async def run(cycles=100):
                 session.history.append(entry)
                 self.expected_history.append(entry.copy())
                 yield {'type':'tts','state':'start'}
-                yield b'mock-opus'
+                yield reply
                 yield {'type':'tts','state':'stop'}
             except Exception as error:
                 self.failure = error
@@ -90,7 +110,7 @@ async def run(cycles=100):
                         stale_audio += 1
                         await ws.send(json.dumps({'type':'abort','request_id':rid - 1}))
                         stale_controls += 1
-                    await ws.send(encode_audio(rid, b'mock-capture'))
+                    await ws.send(encode_audio(rid, capture))
                     await ws.send(json.dumps({'type':'listen','state':'stop','request_id':rid}))
                     if rid % 3 == 0:
                         await asyncio.wait_for(mock.started.wait(), 2)
@@ -104,7 +124,10 @@ async def run(cycles=100):
                             message = await receive(ws)
                             if isinstance(message, bytes):
                                 turn, payload = decode_audio(message)
-                                assert turn == rid and payload == b'mock-opus'
+                                assert turn == rid and payload == reply
+                                if codec:
+                                    assert len(codec.decode(payload)) == 1920
+                                    reply_decodes += 1
                                 assert not received
                                 received = True
                             else:
@@ -130,7 +153,7 @@ async def run(cycles=100):
                         raise AssertionError(f'Unexpected reply after turn: {type(unexpected).__name__}')
                     elapsed.append((time.monotonic() - start) * 1000)
     assert mock.calls == mock.finalized == cycles
-    return {'schema':2, 'evidence':'host loopback mock only; no codec or hardware acceptance',
+    return {'schema':2, 'evidence':'host loopback mock; no hardware acceptance',
             'cycles':cycles, 'completed':complete, 'cancelled':cancelled,
             'provider_calls':mock.calls, 'provider_finalized':mock.finalized,
             'connections':connections, 'reconnections':connections - 1,
@@ -140,19 +163,55 @@ async def run(cycles=100):
             'stale_frames_rejected':True, 'stale_audio_injected':stale_audio,
             'stale_controls_injected':stale_controls,
             'late_provider_audio_attempts':mock.late_attempts,
-            'codec_exercised':False, 'codec_release_verified':False,
+            'codec_exercised':codec is not None, 'codec_release_verified':False,
+            'codec_scope':('host libopus; synthetic PCM; no device or acoustic acceptance' if codec else 'not exercised'),
+            'codec_capture_decodes':capture_decodes, 'codec_reply_decodes':reply_decodes,
             'host_cycle_ms_max':max(elapsed),
             'host_elapsed_s':time.monotonic() - start_run}
+
+
+async def run_batches(cycles=100, batches=1, *, with_codec=False):
+    if type(batches) is not int or not 1 <= batches <= 100:
+        raise ValueError('Batches must be 1..100')
+    totals = dict.fromkeys(('cycles', 'completed', 'cancelled', 'provider_calls',
+                           'provider_finalized', 'connections', 'reconnections',
+                           'stale_audio_injected', 'stale_controls_injected',
+                           'late_provider_audio_attempts', 'history_checks',
+                           'history_reset_checks', 'capture_isolation_checks',
+                           'codec_capture_decodes', 'codec_reply_decodes'), 0)
+    durations = []
+    released = 0
+    start = time.monotonic()
+    for _ in range(batches):
+        report = await run(cycles, with_codec=with_codec)
+        for key in totals:
+            totals[key] += report[key]
+        durations.append(report['host_elapsed_s'])
+        released += int(report['codec_release_verified'])
+    return dict(totals, schema=3, batches=batches, batch_elapsed_s=durations,
+                between_batch_reconnections=batches - 1,
+                codec_exercised=with_codec, codec_batches_released=released,
+                codec_release_verified=with_codec and released == batches,
+                host_elapsed_s=time.monotonic() - start,
+                evidence='repeated host loopback mock batches; no hardware acceptance',
+                codec_scope=('host libopus; synthetic PCM; no device or acoustic acceptance'
+                             if with_codec else 'not exercised'),
+                history_scope='connection; cleared on reconnect and between batches',
+                limitations=['Unpaced host stress is not real-time device operation.',
+                             'No target memory, power, acoustic or uptime acceptance inferred.'])
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--cycles',type=int,default=100)
+    p.add_argument('--batches',type=int,default=1,help='Repeat 1..100 independent batches; creates fresh codecs per batch')
+    p.add_argument('--with-codec',action='store_true',help='Exercise real host libopus with synthetic PCM; no device or provider')
     p.add_argument('--output',type=Path,required=True)
     a = p.parse_args()
     if a.output.exists():
         raise FileExistsError('Choose a new report path')
-    report = asyncio.run(run(a.cycles))
+    report = asyncio.run(run_batches(a.cycles, a.batches, with_codec=a.with_codec)
+                         if a.batches != 1 else run(a.cycles, with_codec=a.with_codec))
     with a.output.open('x') as stream:
         stream.write(json.dumps(report,indent=2)+'\n')
 
