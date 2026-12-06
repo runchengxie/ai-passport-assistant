@@ -127,3 +127,31 @@ async def test_manual_silence_stop_keeps_server_usable_without_provider_call():
             await ws.send('{"type":"listen","state":"stop","request_id":2}')
             assert json.loads(await asyncio.wait_for(ws.recv(),2))['request_id']==2
             assert provider.calls==1
+
+
+def test_short_phrase_with_brief_low_energy_gaps_counts_as_speech():
+    d=EnergyEndpoint(EndpointConfig())
+    # 4 voiced frames, a weak consonant/pause, then voiced audio again:
+    # no continuous300ms run, but genuine300ms within a600ms window.
+    for amplitude in [6000]*4+[0]+[6000]*3:
+        assert d.feed(pcm(amplitude)) is None
+    assert d.has_speech
+    for _ in range(14):assert d.feed(pcm()) is None
+    assert d.feed(pcm())=='submit'
+
+
+def test_onset_does_not_accumulate_isolated_noise_across_the_whole_recording():
+    d=EnergyEndpoint(EndpointConfig())
+    decision=None
+    for frame in range(134):
+        decision=d.feed(pcm(6000 if frame%4==0 else 0))
+        assert not d.has_speech
+    assert decision=='no_speech'
+
+
+def test_subthreshold_audio_is_not_promoted_and_short_impulse_is_rejected():
+    for amplitudes in ([500]*134,[6000]*4+[0]*130):
+        d=EnergyEndpoint(EndpointConfig())
+        for amplitude in amplitudes:
+            decision=d.feed(pcm(amplitude))
+        assert not d.has_speech and decision=='no_speech'
