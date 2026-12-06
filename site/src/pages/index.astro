@@ -1,0 +1,217 @@
+---
+import DeviceDemo from "../components/DeviceDemo.astro";
+import { en } from "../scripts/catalog";
+import "../styles/main.css";
+const repo = "https://github.com/runchengxie/ai-passport-deepseek-maid";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" /><meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <meta
+      name="description"
+      content="Meet a pocket-sized whale voice companion for FoloToy AI Passport. Explore a bilingual interactive demo and learn how to get started."
+    />
+    <meta name="theme-color" content="#f3f5ef" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href={`${import.meta.env.BASE_URL}icon.svg`}
+    />
+    <title>
+      AI Passport DeepSeek Maid — a little whale, a place for your thoughts
+    </title>
+    <script is:inline>
+      (() => {
+        let choice = "system";
+        try {
+          const v = localStorage.getItem("passport-demo.theme");
+          if (v === "light" || v === "dark") choice = v;
+        } catch {}
+        document.documentElement.dataset.theme =
+          choice === "system"
+            ? matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light"
+            : choice;
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main" data-i18n="skip">{en.skip}</a>
+    <header class="site-header wrap">
+      <a class="brand" href={import.meta.env.BASE_URL}
+        ><span class="brand-icon" aria-hidden="true">◡</span><span
+          >passport<span class="brand-sub"> / deepseek maid</span></span
+        ></a
+      >
+      <nav aria-label={en.navigation} data-label="navigation">
+        <a href="#demo" data-i18n="navDemo">{en.navDemo}</a><a
+          href={`${repo}/blob/main/docs/setup.md`}
+          data-doc="setup"
+          data-i18n="navGuide">{en.navGuide}</a
+        ><a href={repo} data-i18n="navCode"
+          >GitHub <span aria-hidden="true">↗</span></a
+        >
+      </nav>
+      <div class="preferences">
+        <label
+          ><span class="sr-only" data-i18n="language">{en.language}</span
+          ><select id="language" aria-label={en.language}
+            ><option value="en">EN</option><option value="zh">中文</option
+            ></select
+          ></label
+        ><label
+          ><span class="sr-only" data-i18n="theme">{en.theme}</span><select
+            id="theme"
+            aria-label={en.theme}
+            ><option value="system" data-i18n="system">{en.system}</option
+            ><option value="light" data-i18n="light">{en.light}</option><option
+              value="dark"
+              data-i18n="dark">{en.dark}</option
+            ></select
+          ></label
+        >
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero wrap">
+        <div class="hero-copy">
+          <p class="eyebrow" data-i18n="eyebrow">{en.eyebrow}</p><h1
+            data-i18n="title"
+          >
+            {en.title}
+          </h1><p class="hero-lead" data-i18n="lead">{en.lead}</p><div
+            class="hero-links"
+          >
+            <a class="button primary" href="#demo" data-i18n="try">{en.try}</a
+            ><a
+              class="button secondary"
+              href={`${repo}/blob/main/docs/setup.md`}
+              data-doc="setup"
+              data-i18n="guide">{en.guide}</a
+            >
+          </div><div class="hero-note">
+            <span class="tiny-dot"></span><span data-i18n="simulation"
+              >{en.simulation}</span
+            >
+          </div>
+        </div>
+        <DeviceDemo />
+      </section>
+      <section class="intro-strip wrap">
+        <span class="eyebrow" data-i18n="demoLabel">{en.demoLabel}</span><div>
+          <h2 data-i18n="demoTitle">{en.demoTitle}</h2><p data-i18n="demoLead">
+            {en.demoLead}
+          </p>
+        </div><span class="strip-number" aria-hidden="true">01 /</span>
+      </section>
+      <section class="features wrap">
+        <h2 data-i18n="proofTitle">{en.proofTitle}</h2><div
+          class="feature-grid"
+        >
+          {
+            ([1, 2, 3] as const).map((n) => (
+              <article>
+                <>
+                  <span class="feature-number">0{n}</span>
+                  <h3 data-i18n={`feature${n}`}>{en[`feature${n}`]}</h3>
+                  <p data-i18n={`feature${n}Text`}>{en[`feature${n}Text`]}</p>
+                </>
+              </article>
+            ))
+          }
+        </div>
+      </section>
+      <section class="getting-started wrap" id="start">
+        <div class="section-heading">
+          <p class="eyebrow" data-i18n="helloWhale">{en.helloWhale}</p><h2
+            data-i18n="setupTitle"
+          >
+            {en.setupTitle}
+          </h2><a
+            class="text-link"
+            href={`${repo}/blob/main/docs/setup.md`}
+            data-doc="setup"
+            data-i18n="navGuide">{en.navGuide}</a
+          >
+        </div><ol>
+          {
+            ([1, 2, 3] as const).map((n) => (
+              <li>
+                <>
+                  <span>{n}</span>
+                  <div>
+                    <>
+                      <h3 data-i18n={`step${n}`}>{en[`step${n}`]}</h3>
+                      <p data-i18n={`step${n}Text`}>{en[`step${n}Text`]}</p>
+                    </>
+                  </div>
+                </>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+      <section class="project-status wrap">
+        <div class="status-symbol" aria-hidden="true">✓</div><div>
+          <p class="eyebrow" data-i18n="verified">{en.verified}</p><h2
+            data-i18n="statusTitle"
+          >
+            {en.statusTitle}
+          </h2><p data-i18n="statusText">{en.statusText}</p><p
+            class="muted"
+            data-i18n="limits"
+          >
+            {en.limits}
+          </p><a
+            class="text-link"
+            href={`${repo}/blob/main/docs/usb-transport.md`}
+            data-doc="usb-transport"
+            data-i18n="technical">{en.technical}</a
+          >
+        </div>
+      </section>
+      <section class="faq wrap">
+        <h2 data-i18n="faqTitle">{en.faqTitle}</h2><div>
+          {
+            ([1, 2, 3] as const).map((n) => (
+              <details>
+                <>
+                  <summary data-i18n={`faq${n}`}>{en[`faq${n}`]}</summary>
+                  <p data-i18n={`faq${n}Text`}>{en[`faq${n}Text`]}</p>
+                </>
+              </details>
+            ))
+          }
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div class="footer-top">
+        <a class="brand" href={repo}>passport / deepseek maid</a><p
+          data-i18n="footer"
+        >
+          {en.footer}
+        </p>
+      </div><div class="credits">
+        <p data-i18n="art">{en.art}</p><p>
+          <span data-i18n="artChange">{en.artChange}</span>
+          <a href="https://github.com/PC2005-cloud/dsh-pet" data-i18n="source"
+            >{en.source}</a
+          > · <a
+            href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
+            data-i18n="license">{en.license}</a
+          >
+        </p>
+      </div>
+    </footer>
+    <script>
+      import "../scripts/demo";
+    </script>
+  </body>
+</html>

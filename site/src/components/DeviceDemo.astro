@@ -1,0 +1,85 @@
+---
+import { en } from "../scripts/catalog";
+const poster = `${import.meta.env.BASE_URL}whale-poster.png`;
+---
+
+<div class="device-stage" id="demo">
+  <div class="device-shadow"></div>
+  <div
+    class="badge"
+    id="badge-demo"
+    aria-label={en.deviceLabel}
+    data-label="deviceLabel"
+  >
+    <div class="lanyard"><span></span></div>
+    <div class="badge-label">
+      <span>F O L O T O Y</span><span>AI PASSPORT</span>
+    </div>
+    <div class="device-screen" id="device-screen" data-phase="idle">
+      <div class="screen-top">
+        <span id="link-label">Wi-Fi</span><span
+          >84% <i class="battery"></i></span
+        >
+      </div>
+      <div class="screen-state" id="screen-state">
+        {en.ready}
+      </div>
+      <div class="character-area" id="character-area">
+        <div class="character-halo"></div><img
+          src={poster}
+          width="180"
+          height="180"
+          alt={en.characterAlt}
+          data-alt="characterAlt"
+          id="whale"
+        />
+      </div>
+      <div class="screen-card" id="screen-card">
+        <p id="screen-text">{en.idleText}</p><span
+          class="voice-bars"
+          id="voice-bars"
+          aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span
+        >
+      </div>
+      <div class="settings-card" id="settings-card" hidden>
+        <div class="settings-title">
+          <span data-i18n="settings">{en.settings}</span><span>1 / 1</span>
+        </div><div id="settings-rows"></div>
+      </div>
+      <div class="screen-hint" id="screen-hint">{en.hintIdle}</div>
+    </div>
+    <div class="device-keys">
+      <button id="key-up" data-label="buttonUp" aria-label={en.buttonUp}
+        >⌃</button
+      ><button
+        id="key-ok"
+        class="key-ok"
+        data-label="buttonOK"
+        aria-label={en.buttonOK}>OK</button
+      ><button id="key-down" data-label="buttonDown" aria-label={en.buttonDown}
+        >⌄</button
+      >
+    </div>
+    <div class="badge-bottom">
+      <span>DEEPSEEK MAID</span><span class="device-dot"></span>
+    </div>
+  </div>
+  <p
+    id="demo-status"
+    class="sr-only"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  >
+    {en.ready}: {en.idleText}
+  </p>
+  <div class="demo-actions">
+    <button id="open-settings" class="text-button" data-i18n="buttonSettings"
+      >{en.buttonSettings}</button
+    ><span aria-hidden="true">/</span><button
+      id="reset-demo"
+      class="text-button"
+      data-i18n="reset">{en.reset}</button
+    >
+  </div>
+</div>

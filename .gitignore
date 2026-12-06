@@ -8,3 +8,6 @@ build/
 managed_components/
 firmware/sdkconfig
 firmware/sdkconfig.old
+site/node_modules/
+site/.astro/
+site/dist/

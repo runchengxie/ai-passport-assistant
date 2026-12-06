@@ -1,0 +1,14 @@
+Whale-maid artwork attribution
+
+Character origin: Mingyue by Bilibili @上善无形.
+DeepSeek whale-maid design: Bilibili @ZipZipPipe.
+Animation author: PC2005-cloud/dsh-pet.
+Source: https://github.com/PC2005-cloud/dsh-pet/tree/33938a355f422525886c3facd883d7179c58ebf4
+Pinned file: dsh-pet/assets/webm/待机呼吸休闲.webm
+Git blob: fd64a428a2be1d3b4ff6cd7f9867dfe978ba0bbb
+
+Changes: export the first frame, crop empty alpha bounds, scale proportionally and pad with transparency
+as a static192x192 poster for this personal noncommercial project demo.
+The artwork and this adaptation retain CC BY-NC-SA4.0:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Code licensing does not grant commercial rights to the artwork.
