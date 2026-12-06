@@ -11,7 +11,7 @@
 #include "voices.h"
 
 class LocalDisplay : public SpiLcdDisplay {
-    bool zh_ = false, menu_ = false, has_reply_ = false;
+    bool zh_ = false, menu_ = false, has_reply_ = false, transient_hint_ = false;
     int selection_ = 0;
     std::string last_status_;
     CompanionPhase phase_ = CompanionPhase::Idle;
@@ -156,10 +156,16 @@ public:
         }
         SpiLcdDisplay::SetStatus(text);
         // Update only on entry: never refresh subtitle text from the animation timer.
-        if (phase_ == CompanionPhase::Listening && previous_phase != phase_)
+        if (phase_ == CompanionPhase::Listening && previous_phase != phase_) {
             SetChatMessage("system", LocalText(LocalKey::HintRecord, zh_));
-        else if (phase_ == CompanionPhase::Thinking && previous_phase != phase_)
+            transient_hint_ = true;
+        } else if (phase_ == CompanionPhase::Thinking && previous_phase != phase_) {
             SetChatMessage("system", LocalText(LocalKey::HintCancel, zh_));
+            transient_hint_ = true;
+        } else if (transient_hint_ && phase_ != CompanionPhase::Listening &&
+                   phase_ != CompanionPhase::Thinking) {
+            SetChatMessage("system", "");
+        }
         if (scene_) {
             DisplayLockGuard lock(this);
             scene_->Set(phase_, zh_);
@@ -178,6 +184,8 @@ public:
     void SetChatMessage(const char* role, const char* content) override {
         if (menu_)
             return;
+        // Real content supersedes any temporary status guidance, including errors.
+        transient_hint_ = false;
         if (std::strcmp(role, "assistant") == 0 && content && *content)
             has_reply_ = true;
         SpiLcdDisplay::SetChatMessage(role, content);
@@ -187,8 +195,10 @@ public:
         }
     }
     void ClearChatMessages() override {
-        if (!menu_ && !has_reply_)
+        if (!menu_ && !has_reply_) {
+            transient_hint_ = false;
             SpiLcdDisplay::ClearChatMessages();
+        }
     }
     void OpenMenu() {
         menu_ = true;
@@ -231,6 +241,7 @@ public:
     void CloseMenu() {
         menu_ = false;
         has_reply_ = false;
+        transient_hint_ = false;
         SpiLcdDisplay::ClearChatMessages();
         if (scene_) {
             DisplayLockGuard lock(this);

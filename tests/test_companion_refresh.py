@@ -56,7 +56,7 @@ struct Scene{void Set(CompanionPhase p,bool){
 }};
 struct DisplayLockGuard{template<class T>DisplayLockGuard(T*){}};
 class LocalDisplay:public SpiLcdDisplay{public:
- std::string last_status_;bool menu_=false,zh_=false;
+ std::string last_status_;bool menu_=false,zh_=false,transient_hint_=false;
  CompanionPhase phase_=CompanionPhase::Idle;
  std::unique_ptr<Scene>scene_=std::make_unique<Scene>();
 ''' + status + r'''
